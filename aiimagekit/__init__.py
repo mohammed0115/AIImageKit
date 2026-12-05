@@ -8,6 +8,8 @@ Quick start::
     print(ctx.verdict, ctx.summary())
     payload = ctx.to_dict()  # versioned, JSON-serialisable (schema aiimagekit.visual_context)
 
+Errors derive from ``AIImageKitError``; ``ERROR_CODES`` maps each stable code to its class.
+
 Subpackages: ``core`` (errors, limits, types), ``io`` (safe loading), ``quality``,
 ``geometry``, ``color``, ``context`` (result schema).
 """
@@ -25,6 +27,7 @@ from .color import (
 )
 from .context import SCHEMA_VERSION, VisualContext, validate_context
 from .core import (
+    ERROR_CODES,
     AIImageKitError,
     ImageLoadError,
     ImageTooLargeError,
@@ -40,6 +43,7 @@ from .io import LoadedImage, load_image
 from .quality import QualityThresholds, assess_quality
 
 __all__ = [
+    "ERROR_CODES",
     "SCHEMA_VERSION",
     "AIImageKitError",
     "Adaptation",

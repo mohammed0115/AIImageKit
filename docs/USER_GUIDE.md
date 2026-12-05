@@ -836,8 +836,10 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 ## 6. Errors
 
 Every error the library raises on purpose derives from `aik.AIImageKitError` and carries a
-stable class-level `code`. The registry `ERROR_CODES` (code -> class) is exported from
-**`aiimagekit.core`**, not from the top-level package.
+stable class-level `code`. The registry `ERROR_CODES` (code -> class) is exported from the
+top-level package (`aik.ERROR_CODES`, the same object as `aiimagekit.core.ERROR_CODES`).
+`DetectionError` is the only error class not exported at the top level (use
+`aiimagekit.core.DetectionError`).
 
 | Code | Class | When |
 |---|---|---|
@@ -860,7 +862,6 @@ and errors survive pickling (safe across worker processes).
 import numpy as np
 
 import aiimagekit as aik
-from aiimagekit.core import ERROR_CODES
 
 
 def load_or_explain(source, limits: aik.LoadLimits) -> str:
@@ -880,7 +881,7 @@ print(load_or_explain("scene.jpg", limits))  # limit.image_too_large: max_pixels
 print(load_or_explain(b"GIF89a" + bytes(50), aik.LoadLimits()))  # load.unsupported_format
 print(load_or_explain(open("scene.jpg", "rb").read()[:2000], aik.LoadLimits()))  # load.failed
 print(load_or_explain(np.zeros((10, 10, 3), np.float32), aik.LoadLimits()))  # invalid_image
-print(sorted(ERROR_CODES))
+print(sorted(aik.ERROR_CODES))
 ```
 
 A web upload pattern: `ImageTooLargeError` -> HTTP 413, `UnsupportedFormatError` -> 415, any

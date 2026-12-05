@@ -49,6 +49,21 @@ def test_every_library_error_has_a_unique_registered_code() -> None:
         assert code == "error" or "." in code
 
 
+def test_error_registry_is_exported_from_the_top_level_package() -> None:
+    assert "ERROR_CODES" in aiimagekit.__all__
+    assert "ResourceLimitError" in aiimagekit.__all__
+    assert aiimagekit.ERROR_CODES is ERROR_CODES
+    assert aiimagekit.ResourceLimitError is ResourceLimitError
+    assert aiimagekit.ERROR_CODES["limit.exceeded"] is aiimagekit.ResourceLimitError
+    assert aiimagekit.ERROR_CODES["limit.image_too_large"] is aiimagekit.ImageTooLargeError
+    # every top-level error class is reachable through the registry
+    exported = [getattr(aiimagekit, n) for n in aiimagekit.__all__]
+    top_level_errors = {
+        c for c in exported if isinstance(c, type) and issubclass(c, AIImageKitError)
+    }
+    assert top_level_errors <= set(ERROR_CODES.values())
+
+
 def test_too_large_is_both_a_load_error_and_a_limit_error() -> None:
     assert issubclass(ImageTooLargeError, ImageLoadError)
     assert issubclass(ImageTooLargeError, ResourceLimitError)
