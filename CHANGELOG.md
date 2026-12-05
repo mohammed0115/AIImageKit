@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Changed (dependencies, D-038)
+- OpenCV range widened to `opencv-python-headless>=4.12.0.88,<4.14` (was `<4.13`). The
+  4.12 wheels declare `numpy<2.3`, which capped consumers; 4.13.0.92 has no numpy upper
+  bound. The CVE-2025-53644 floor is unchanged. The full suite passes on OpenCV 4.13.0.92
+  with numpy 2.5 and on the floor (OpenCV 4.12.0.88, numpy 2.0, Pillow 11); CI now runs a
+  dependency-floor job next to the newest-release matrix.
+- Three `ndarray.min()` / `.max()` calls replaced by `np.min` / `np.max` (type-checks on the
+  numpy 2.5 stubs; no behaviour change).
+
 Added (enhancement, D-037)
 - `aiimagekit.enhance`, a new subpackage for display / downstream use. Deterministic
   (byte-identical output for the same input and options, independent of the OpenCV thread

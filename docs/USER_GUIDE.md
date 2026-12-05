@@ -84,7 +84,10 @@ dependencies = [
 Requirements and notes:
 
 - **Python 3.11 to 3.13.**
-- Dependencies: `numpy>=2,<3`, `pillow>=11,<14` and `opencv-python-headless>=4.12.0.88,<4.13`.
+- Dependencies: `numpy>=2,<3`, `pillow>=11,<14` and `opencv-python-headless>=4.12.0.88,<4.14`.
+  The OpenCV 4.12 wheels themselves declare `numpy<2.3`; with OpenCV 4.13 (no numpy upper
+  bound) any numpy 2.x works. CI tests both ends: OpenCV 4.12.0.88 + numpy 2.0 + Pillow 11,
+  and the newest OpenCV 4.13 / numpy / Pillow (D-038).
 - **OpenCV**: the library depends on `opencv-python-headless`. Do **not** install
   `opencv-python` (or `opencv-contrib-python`) in the same environment: the packages share
   the `cv2` module, overwrite each other's files and break in confusing ways. If your project

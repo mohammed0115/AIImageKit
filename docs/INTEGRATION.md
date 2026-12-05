@@ -10,7 +10,7 @@ package and owns all business meaning (which product, which session, what to do 
 dependencies = ["aiimagekit @ git+ssh://git@github.com/mohammed0115/AIImageKit.git@<sha>"]
 ```
 
-The consumer inherits the pins `opencv-python-headless>=4.12.0.88,<4.13`, `numpy>=2,<3`,
+The consumer inherits the pins `opencv-python-headless>=4.12.0.88,<4.14`, `numpy>=2,<3`,
 `pillow>=11,<14`. If the consumer already pins a different OpenCV build, align first (D-003, D-018).
 
 ## Pattern for a web upload (framework-neutral)
