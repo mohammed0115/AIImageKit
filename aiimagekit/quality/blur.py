@@ -67,7 +67,7 @@ DETAIL_MIN_FRACTION = 1e-4
 DIRECTION_MIN_SHARE = 0.1
 #: Motion blur (D-048): coarse-scale anisotropy above this ...
 MOTION_ANISOTROPY = 0.15
-#: ... and the worst fine-scale direction below this. A directional texture (lines, fibres)
+#: ... and the worst fine-scale direction below this. A directional texture (lines, stripes)
 #: has no detail at all along its lines, so that direction scores ~1.0 (measured >= 0.98 on
 #: blurred line textures at 0, 30 and 45 degrees); linear motion over isotropic detail leaves
 #: some (<= 0.72 measured, 9 to 31 px motion). Heuristic: a single image cannot always tell

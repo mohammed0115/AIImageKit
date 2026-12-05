@@ -37,7 +37,7 @@ Documentation (batch 2)
   0.50 s quality only from an array, 1.56 s from JPEG, 7.7-10.7 s with white balance (AIK-11).
 
 Fixed (batch 2)
-- `quality.motion_blur` was raised for blurred directional textures (lines, fibres). It now
+- `quality.motion_blur` was raised for blurred directional textures (lines, stripes). It now
   needs detail left along the blurred direction (`BlurReport.motion_likely`, D-048); the
   per-direction scores are reported (`quality.blur.directions`).
 - `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
