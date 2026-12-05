@@ -97,7 +97,10 @@ L13. **Metadata presence is tag-based.** `metadata_present` reports kinds from k
 the GPS IFD pointer, XMP/IPTC/comment blocks in their standard containers (JPEG APP1/APP13/COM,
 PNG text chunks, TIFF tags 700/33723, WebP XMP) and ICC. Vendor-specific blocks outside these
 containers, and identifying content inside pixels (faces, plates, text), are not detected. The
-library reports metadata but cannot strip it: there is no save API yet (IO-08).
+library reports metadata; `save_clean` / `strip_metadata` (D-042) write a copy without any of
+it by re-encoding the decoded pixels, so blocks the library does not recognise are dropped as
+well. The copy is 8-bit RGB, alpha dropped, first frame only, and a JPEG copy loses one more
+compression generation; pixel content (faces, plates, text) is not touched.
 
 L14. **Pillow's own bomb guard** can refuse a header before the library's `max_pixels` check;
 the error then carries `limit_name="decoder_max_pixels"` (Pillow's `MAX_IMAGE_PIXELS`) and no

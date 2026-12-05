@@ -253,7 +253,8 @@ def _metadata_presence(img: Image.Image, notes: list[str]) -> frozenset[str]:
     return frozenset(kinds)
 
 
-def _read_bounded(source: Source, limits: LoadLimits) -> bytes:
+def read_bounded(source: Source, limits: LoadLimits) -> bytes:
+    """All bytes of ``source``, refusing more than ``limits.max_bytes``."""
     if isinstance(source, bytes | bytearray):
         data = bytes(source)
     elif isinstance(source, str | os.PathLike):
@@ -441,7 +442,24 @@ def load_image(
     a bare Pillow/OpenCV error.
     """
     lim = limits or LoadLimits()
-    data = _read_bounded(source, lim)
+    loaded, _icc = decode_checked(
+        read_bounded(source, lim),
+        lim,
+        apply_exif_orientation=apply_exif_orientation,
+        convert_to_srgb=convert_to_srgb,
+    )
+    return loaded
+
+
+def decode_checked(
+    data: bytes,
+    lim: LoadLimits,
+    *,
+    apply_exif_orientation: bool = True,
+    convert_to_srgb: bool = True,
+) -> tuple[LoadedImage, bytes | None]:
+    """``load_image`` on bytes already read within ``lim.max_bytes``; also returns the
+    embedded ICC profile bytes (None when absent). Internal to the ``io`` package."""
     fmt = sniff_format(data[:SNIFF_BYTES])
     if fmt is None:
         raise UnsupportedFormatError("unrecognised image format")
@@ -518,4 +536,4 @@ def load_image(
         warnings=tuple(notes),
         metadata_present=metadata,
         gps_present="gps" in metadata,
-    )
+    ), (icc if icc_present and isinstance(icc, bytes) else None)

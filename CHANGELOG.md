@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Added (clean copies without metadata, D-042)
+- `save_clean(source, dest)` and `strip_metadata(source) -> bytes` (`aiimagekit` and
+  `aiimagekit.io`): write an upright copy that keeps the colour profile and drops EXIF
+  (GPS, device, date, owner, serial numbers, maker notes), XMP, IPTC, comments and PNG text,
+  i.e. every kind in `IDENTIFYING_METADATA`. JPEG, PNG, WebP (lossless) or TIFF; the source
+  goes through the loader's limits. `CleanImage` records what was done.
+
 Fixed (ISO-BMFF sniffing and HEIF/AVIF refusal, D-041)
 - `sniff_format` named every non-AVIF ISO-BMFF file "HEIF". HEIF is now reported only for
   still-image brands (heic, heix, hevc, hevx, heim, heis, hevm, hevs, mif1, msf1; major or

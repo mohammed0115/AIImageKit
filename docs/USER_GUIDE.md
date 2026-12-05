@@ -57,8 +57,8 @@ It is **not**:
 - a trained ML model, an object detector, OCR or a face detector;
 - a network service. It makes no network calls; your images never leave your process;
 - an image editor or saver. Apart from a few deterministic enhancements
-  ([4.7](#47-enhancing-images)) it does not change pixels; it does not write files and cannot
-  strip metadata (no save API yet);
+  ([4.7](#47-enhancing-images)) it does not change pixels; the only file it writes is a clean
+  copy without metadata (`save_clean`, section 4.1);
 - a colorimetric instrument without a chart. Chart-free colour is *relative* (it removes a
   colour cast), not absolute;
 - validated on real photographs yet. Every number so far comes from synthetic images with
@@ -306,8 +306,28 @@ print([f.code for f in ctx.findings if f.code.startswith("input.")])
 # ['input.identifying_metadata']  (severity info)
 ```
 
-The library cannot strip metadata. If you store or forward the original file and
-`gps_present` is true, strip it with your own tooling first.
+**Clean copies without metadata.** `aik.save_clean(source, dest)` writes a copy that keeps
+only the pixels and the colour profile: the file is loaded with the same limits as
+`load_image`, the EXIF orientation is applied to the pixels (the copy is upright and has no
+orientation tag), an RGB ICC profile is embedded unchanged with the unconverted pixels, and
+nothing else is written: no EXIF (so no GPS, device, date, owner, serial number or maker
+notes), no XMP, IPTC, comments or PNG text, which covers every kind in
+`IDENTIFYING_METADATA`. `aik.strip_metadata(source)` returns the same copy as bytes.
+
+```python
+import aiimagekit as aik
+
+rec = aik.save_clean("gps.jpg", "gps_clean.jpg")  # format from the suffix, else the source's
+print(rec.format, rec.size, sorted(rec.removed))  # JPEG (800, 600) ['device', 'exif', 'gps']
+print(aik.load_image("gps_clean.jpg").metadata_present)  # frozenset()
+
+clean_bytes = aik.strip_metadata(open("gps.jpg", "rb").read(), format="PNG")
+```
+
+Formats: JPEG (`quality`, default 95), PNG, WebP (lossless) and TIFF. Like `load_image`, the
+copy is 8-bit RGB with alpha dropped and only the first frame. `keep_icc=False` converts the
+pixels to sRGB and embeds no profile; a non-RGB profile (CMYK, gray) is always converted.
+A JPEG copy is re-encoded (one more generation of compression); use PNG for a lossless copy.
 
 ### 4.2 Check image quality and tune thresholds
 
@@ -992,7 +1012,7 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 | `color.white_balance_unreliable` | warning | chart-free white balance not applied or flagged | mark a neutral reference surface |
 | `color.cast_estimated` | info | the light has a colour cast (chart-free, relative) | informational |
 | `input.warning` | info | something was changed or assumed while loading (e.g. 16-bit reduced, alpha dropped, bad ICC, only the first of several frames used) | log |
-| `input.identifying_metadata` | info | file carries identifying metadata (e.g. GPS); kinds only | strip before storing or sharing the original |
+| `input.identifying_metadata` | info | file carries identifying metadata (e.g. GPS); kinds only | store or share a clean copy (`save_clean`) instead of the original |
 
 ## 6. Errors
 
@@ -1082,8 +1102,8 @@ The full list is in `docs/limitations.md`; the essentials:
 - **Formats.** No HEIC/HEIF/AVIF (refused even with a decoder plugin installed; decode
   them yourself and pass the array); alpha is dropped (not composited); only the first
   frame of multi-frame files is analysed.
-- **Metadata** is reported by kind, from standard containers only; the library cannot strip
-  it.
+- **Metadata** is reported by kind, from standard containers only. `save_clean` writes a copy
+  with none of it (pixels and colour profile only), re-encoded, 8-bit, first frame only.
 - **Enhancement changes what is measured.** Denoised, white-balanced or exposure-corrected
   images are for display or downstream use; measure colour and judge quality on the
   original. Denoising can hide blur. Non-local means is slow: about 3.5 s per megapixel on
