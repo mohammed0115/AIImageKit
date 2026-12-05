@@ -28,7 +28,7 @@
 | AII-D-013 | 2026-12-04 | PROPOSED | Master plan waves W0–W8 and gates (`MASTER_IMPLEMENTATION_PLAN.md`); capability denominator **proposed, not final** (`CAPABILITY_MATRIX.csv`) | this branch |
 | OD-A | 2026-12-05 | OWNER-DECIDED | AIImageKit is a **public open-source**, general-purpose library for anyone who needs image processing. Licence **Apache-2.0**, same as its sister AIDatasetKit (`LICENSE` text copied from AIDatasetKit; pyproject `license = "Apache-2.0"`, `license-files = ["LICENSE"]`; applied on `mvp-a`). Closes AII-OD-01 | Owner decision 2026-12-05 |
 | OD-B | 2026-12-05 | OWNER-DECIDED | There is **no physical colour chart**. Chart correction stays optional; the default path must not need a chart. Chart-free calibration (white/grey reference surface, illuminant estimation, white balance) is the colour work of the next wave; not implemented now. Closes AII-OD-14 | Owner decision 2026-12-05; `docs/research/06` |
-| OD-C | 2026-12-05 | OWNER-DECIDED | Real client photos may be used for **local learning/evaluation only**, under the git-ignored `real_data/`; never committed, never described by origin. Answers the privacy part of AII-OD-15 | Owner decision 2026-12-05 |
+| OD-C | 2026-12-05 | OWNER-DECIDED | Real client photos may be used for **local learning/evaluation only**, under the a local folder outside git; never committed, never described by origin. Answers the privacy part of AII-OD-15 | Owner decision 2026-12-05 |
 | OD-D | 2026-12-05 | OWNER-DECIDED | **No text in git may name the client company or its application**, nor use scenario words that reveal the domain of origin. Consumers are described generically ("a downstream application"), use cases generically ("flat material samples", "documents", "products"). The mvp-a hygiene test stores only SHA-256 digests of the banned tokens. Earlier history is reported to the owner, not rewritten | Owner decision 2026-12-05; `AGENTS.md` §4; `docs/architecture/CONSUMER_INTEGRATION.md` |
 
 ## Open questions for the owner
@@ -49,4 +49,4 @@
 | AII-OD-12 | Register/publish `aiimagekit` on PyPI | Not before 1.0 (licence decided: OD-A) |
 | AII-OD-13 | Drop Python 3.11 | Yes for the first release |
 | AII-OD-14 | Physical colour chart and reference data (vendor Lab or spectrophotometer) | **DECIDED 2026-12-05 (OD-B): no physical chart; chart correction optional; chart-free calibration in the next wave** |
-| AII-OD-15 | Real-photo evaluation programme (who labels, which images, privacy) | Privacy **decided 2026-12-05 (OD-C)**: local only in git-ignored `real_data/`, never committed or described by origin. Open: who labels, which images (CTO: two annotators) |
+| AII-OD-15 | Real-photo evaluation programme (who labels, which images, privacy) | Privacy **decided 2026-12-05 (OD-C)**: local only in a local folder outside git, never committed or described by origin. Open: who labels, which images (CTO: two annotators) |

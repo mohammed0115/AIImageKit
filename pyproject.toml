@@ -34,6 +34,8 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 100
+# One-off research evidence scripts are kept exactly as they were run.
+extend-exclude = ["scripts/research"]
 target-version = "py311"
 
 [tool.ruff.lint]

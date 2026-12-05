@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | PROPOSED. MVP-A already follows most of §1–§3 (reported: 152 tests, synthetic oracles, `real_data` marker) |
+| Status | PROPOSED. MVP-A already follows most of §1–§3 (reported: 152 tests, synthetic oracles) |
 
 ## 1. Layers of testing
 
@@ -16,7 +16,7 @@
 | Architecture | layer imports, no cycles, forbidden imports (aidatasetkit, consumer code, network libraries, pickle) | AST test, run from day one |
 | Contract | schema-shape version guard; `to_dict()` JSON-safety; error pickling; model-registry completeness | pytest parametrised over live registries |
 | Integration | scenarios A–H (`SCENARIO_CATALOG.md`); AIDatasetKit cross-venv test is skipped when that package is absent | pytest markers |
-| Real data | `pytest -m real_data` on git-ignored photos with human `*.expect.json` sidecars (exists on mvp-a) | local only |
+| Real data | local evaluation (`aiimagekit.evaluate`) on photos kept outside git with human `*.expect.json` sidecars (exists on mvp-a) | local only |
 | Optional extras | the suite passes with no extra installed; each extra has its own job | CI matrix |
 
 ## 2. Determinism and tolerances

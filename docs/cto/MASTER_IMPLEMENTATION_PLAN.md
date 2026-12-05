@@ -38,7 +38,7 @@ estimation, white balance); chart correction stays optional.
 | S1 classical extension (W2) | S2, S3 | `quality/`, `geometry/`, `color/`, `texture/`, `measure/` |
 | S2 datasets/privacy/hashing (W3) | S1, S3 | `hashing/`, `privacy/`, `datasets/`, `interop/`, `io/extras` |
 | S3 model infrastructure (W4) | S1, S2 | `models/` |
-| S4 gold sets and evaluation (owner + CTO) | all | `real_data/` (git-ignored), datasheets in `docs/evidence/` |
+| S4 gold sets and evaluation (owner + CTO) | all | a local folder outside git, datasheets in `docs/evidence/` |
 | Shared, owned by the integration owner only | — | `core/`, `__init__`, `context/` schema, CI, `CAPABILITY_MATRIX.csv`, `DECISION_LOG.md` (AIDatasetKit D028 lesson) |
 
 Benchmarks never run in parallel with other heavy work (AIDatasetKit lesson 7).

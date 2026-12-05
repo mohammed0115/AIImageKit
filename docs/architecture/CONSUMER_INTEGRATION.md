@@ -46,7 +46,7 @@ user messages and languages, per-use-case threshold choices, storage and privacy
 2. Default thresholds inspired by third-party acceptance criteria (ΔE00 mean ≤ 3 / max ≤ 6,
    glare ≤ 1 %) need owner confirmation that they may be generic library defaults (MVP-A
    report Q1; open decision AII-OD-06).
-3. Real third-party photos are used only locally in git-ignored `real_data/` for learning and
+3. Real third-party photos are used only locally in a local folder outside git for learning and
    evaluation (OD-C); no such image enters git or evidence files, and none is described by
    origin.
 

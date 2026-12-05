@@ -65,7 +65,7 @@ never passes `weights_only=False`. SHA-256 verified per card before load.
 | Writing images | `save_image(strip=True)` by default |
 | Faces, plates, documents | `redact_regions(method="solid")`; blur/pixelation are **not** offered as privacy methods because they can be reversed or recognised (prior study `04` §6, to be re-cited in `01` §7) |
 | Logs and errors | no pixel data, no metadata values, base file names only |
-| Evidence/tests | synthetic images only in git; real photos in git-ignored `real_data/` *(mvp-a)* |
+| Evidence/tests | synthetic images only in git; real photos in a local folder outside git *(mvp-a)* |
 
 ## 7. OCR / AI-agent safety
 
