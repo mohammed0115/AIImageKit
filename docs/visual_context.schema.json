@@ -58,6 +58,7 @@
               "geometry.no_quad",
               "geometry.pose_extrapolated",
               "geometry.pose_inconsistent",
+              "geometry.region_unmapped",
               "input.identifying_metadata",
               "input.warning",
               "quality.blur",

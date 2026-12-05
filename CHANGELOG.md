@@ -24,6 +24,12 @@ Changed (batch 2: plane pose, D-046)
   `reprojection_max_all_px`, `inlier_fraction` and `ransac_px`; new WARNING finding
   `geometry.pose_inconsistent`.
 
+Added (batch 2: plane-coordinate regions, D-047)
+- `PlaneRegion` (`aiimagekit.geometry`): regions in the marker layout's units for
+  `white_reference`, `regions`, `glare_region`, `glare_exclude` and `blur_region`, placed
+  through the plane pose; new WARNING finding `geometry.region_unmapped` when no pose is
+  found (those regions are then not measured; colour region entries are `null`).
+
 Fixed (batch 2)
 - `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
   `immerkaer_sigma` and `assess_noise` accept a uint8 BGR image like the other checks

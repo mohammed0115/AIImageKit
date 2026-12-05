@@ -47,6 +47,10 @@ FINDING_CODES: dict[str, str] = {
         "inliers, or the RMS error over all corners exceeds the inlier threshold): lens "
         "distortion or bad detections; plane measurements are unreliable"
     ),
+    "geometry.region_unmapped": (
+        "a region was given in plane coordinates but no plane pose was found: it is not "
+        "measured (its colour entry is null, glare / blur there are not measured)"
+    ),
     "geometry.no_quad": "quadrilateral detection was requested but none was found",
     "color.not_calibrated": "a chart was given but could not be measured",
     "color.calibration_failed": "chart Delta-E after correction exceeds the limit",

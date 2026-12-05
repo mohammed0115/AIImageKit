@@ -563,6 +563,23 @@ print(miss.to_dict()["geometry"]["verdict"], [f.code for f in miss.findings])
 A `reprojection_rms_px` above about 1 px suggests bad detections or lens distortion (there is
 no lens-distortion model).
 
+**Regions in plane coordinates.** When the markers give a plane pose, regions can be
+given in the layout's units instead of pixels; they follow the plane from photo to photo
+(D-047):
+
+```python
+from aiimagekit.geometry import PlaneRegion
+
+cfg = aik.AnalysisConfig(
+    marker_layout=layout,
+    white_reference=PlaneRegion.rect(60, 70, 40, 30),  # mm on the plane
+    regions={"sample": PlaneRegion.rect(120, 70, 50, 40)},
+)
+```
+
+Without a pose these regions are not measured (`null` in `color.regions`) and the warning
+`geometry.region_unmapped` names them.
+
 **Detector parameters.** `detect_markers(image, dictionary, settings)` and
 `AnalysisConfig(marker_detector=...)` take a `MarkerDetectorSettings` (D-045). The library's
 default `min_marker_distance_rate` is 0.08 (OpenCV's own default 0.125 drops some markers on
@@ -1046,6 +1063,7 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 | `quality.noise` | warning | noise sigma above limit | accept or retake per use; check blur alongside |
 | `geometry.no_markers` | error | marker layout given, fewer than `min_markers` found | retake with markers in view |
 | `geometry.pose_extrapolated` | warning | pose rests on fewer than `well_supported_markers` (3) | accept with care far from the markers |
+| `geometry.region_unmapped` | warning | a `PlaneRegion` was given but no plane pose was found | those regions are not measured; fix the marker detection first |
 | `geometry.pose_inconsistent` | warning | fewer than half the marker corners fit the pose, or the RMS error over all corners (`reprojection_rms_all_px`) exceeds the inlier threshold (`ransac_px`, 5 % of the marker side, at least 3 px) | lens distortion (wide-angle) or bad detections: do not trust plane measurements; retake from further away |
 | `geometry.no_quad` | warning | quad detection requested, none found | retake or fall back |
 | `color.not_calibrated` | error | chart given but not measurable (no pose, patches unusable) | retake with chart and markers in view |

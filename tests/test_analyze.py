@@ -286,3 +286,59 @@ def test_blur_on_markers_and_blur_region_in_analysis_config() -> None:
         assert soft_d["verdict"] == "fail"
     explicit = aik.AnalysisConfig(blur_region=(0, 0, 50, 50))
     assert aik.analyze(img, explicit).to_dict()["quality"]["blur"]["region"] is True
+
+
+def test_regions_in_plane_coordinates_are_placed_through_the_pose() -> None:
+    """Downstream request (D-047): white reference and colour regions in plane units."""
+    from aiimagekit.geometry import PlaneRegion, apply_homography
+
+    canvas = render_plane()
+    s = 4.0  # canvas px per mm (tests/synth.py)
+    canvas[round(80 * s) : round(110 * s), round(100 * s) : round(140 * s)] = (40, 160, 220)
+    view = view_plane(canvas)
+    plane_patch = PlaneRegion.rect(105, 85, 30, 20)  # inside the painted patch, mm
+    corners_px = apply_homography(view.plane_to_frame, plane_patch.points)
+    x0, y0 = np.floor(corners_px.min(axis=0)).astype(int)
+    x1, y1 = np.ceil(corners_px.max(axis=0)).astype(int)
+    by_px = aik.AnalysisConfig(regions={"patch": (int(x0) + 3, int(y0) + 3, 10, 10)})
+    cfg = aik.AnalysisConfig(
+        marker_layout=marker_layout(),
+        regions={"patch": plane_patch},
+        white_reference=PlaneRegion.rect(10, 50, 8, 8),
+    )
+    d = aik.analyze(view.frame, cfg).to_dict()
+    lab = d["color"]["regions"]["patch"]["mean_lab"]
+    ref = aik.analyze(view.frame, by_px).to_dict()["color"]["regions"]["patch"]["mean_lab"]
+    assert np.allclose(lab, ref, atol=1.0)
+    assert d["color"]["white_reference"] is not None
+    assert "geometry.region_unmapped" not in {f["code"] for f in d["findings"]}
+    assert x1 > x0
+    assert y1 > y0
+
+
+def test_plane_regions_without_a_pose_are_not_measured() -> None:
+    from aiimagekit.geometry import PlaneRegion
+
+    img = detailed_bgr(3)
+    cfg = aik.AnalysisConfig(
+        marker_layout=marker_layout(),  # no markers in this image
+        regions={"a": PlaneRegion.rect(0, 0, 10, 10), "b": (0, 0, 10, 10)},
+        white_reference=PlaneRegion.rect(0, 0, 10, 10),
+        glare_region=PlaneRegion.rect(0, 0, 10, 10),
+    )
+    ctx = aik.analyze(img, cfg)
+    d = ctx.to_dict()
+    assert d["color"]["regions"]["a"] is None
+    assert d["color"]["regions"]["b"] is not None
+    assert d["color"]["white_reference"] is None
+    assert d["color"]["verdict"] == "not_measured"
+    assert d["quality"]["glare"]["verdict"] == "not_measured"
+    msgs = [f.message for f in ctx.findings if f.code == "geometry.region_unmapped"]
+    assert msgs
+    assert "regions.a" in msgs[0]
+    assert "white_reference" in msgs[0]
+    assert not aik.validate_context(d)
+    with pytest.raises(aik.InvalidParameterError):
+        PlaneRegion(((0.0, 0.0), (1.0, 1.0)))
+    with pytest.raises(aik.InvalidParameterError):
+        PlaneRegion.rect(0, 0, 0, 5)
