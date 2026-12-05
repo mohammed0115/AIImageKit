@@ -35,7 +35,10 @@ Use the blur verdict on textured subjects, compare frames of the same subject, o
 saturated near 0.5-0.6 under long blur; that was false (it fell to ~0.1, RVI-001).
 
 L2. **Blur directions** are sampled at 0/45/90/135 degrees only; the reported direction is the
-nearest of these.
+nearest of these. `quality.motion_blur` (D-048) is a heuristic: a directional texture blurred
+by defocus is not called motion when it has no detail along its lines (fine score >= 0.95),
+but a texture with some detail along its lines can still be called motion, and very long
+motion over sparse detail can be missed. One image cannot always separate the two.
 
 L3. **Glare = bright, colourless and clipped somewhere.** A connected region of pixels with a
 channel >= 240 and saturation <= 0.12 counts as glare only if it contains a near-clipped core

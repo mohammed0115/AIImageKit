@@ -31,6 +31,9 @@ Added (batch 2: plane-coordinate regions, D-047)
   found (those regions are then not measured; colour region entries are `null`).
 
 Fixed (batch 2)
+- `quality.motion_blur` was raised for blurred directional textures (lines, fibres). It now
+  needs detail left along the blurred direction (`BlurReport.motion_likely`, D-048); the
+  per-direction scores are reported (`quality.blur.directions`).
 - `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
   `immerkaer_sigma` and `assess_noise` accept a uint8 BGR image like the other checks
   (converted to luma with `to_gray`); `aiimagekit.core.as_gray`. Before, a colour image

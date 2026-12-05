@@ -37,7 +37,8 @@ Changes to the paper's recipe (D-006, D-034), each fixing a measured failure:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 import cv2
@@ -64,6 +65,14 @@ DETAIL_MIN_FRACTION = 1e-4
 #: A direction whose mean neighbour difference is below this share of the strongest
 #: direction's has no structure of its own and is skipped.
 DIRECTION_MIN_SHARE = 0.1
+#: Motion blur (D-048): coarse-scale anisotropy above this ...
+MOTION_ANISOTROPY = 0.15
+#: ... and the worst fine-scale direction below this. A directional texture (lines, fibres)
+#: has no detail at all along its lines, so that direction scores ~1.0 (measured >= 0.98 on
+#: blurred line textures at 0, 30 and 45 degrees); linear motion over isotropic detail leaves
+#: some (<= 0.72 measured, 9 to 31 px motion). Heuristic: a single image cannot always tell
+#: the two apart (limitations L2).
+MOTION_MAX_ALONG = 0.95
 
 
 def _line_kernel(dy: int, dx: int, sigma: float) -> tuple[npt.NDArray[Any], float]:
@@ -195,6 +204,21 @@ class BlurReport:
     anisotropy: float
     #: True when the score was measured inside a region only.
     region: bool = False
+    #: Fine-scale score per direction (degrees -> score; None = no structure there).
+    directions: Mapping[int, float | None] = field(default_factory=dict)
+
+    @property
+    def motion_likely(self) -> bool:
+        """Blur fails, is directional (anisotropy > ``MOTION_ANISOTROPY``) and the blurred
+        direction still has some detail (fine score < ``MOTION_MAX_ALONG``): consistent with
+        linear motion rather than a directional texture (D-048)."""
+        fine = [v for v in self.directions.values() if v is not None]
+        return (
+            self.verdict is Verdict.FAIL
+            and self.anisotropy > MOTION_ANISOTROPY
+            and bool(fine)
+            and max(fine) < MOTION_MAX_ALONG
+        )
 
     @property
     def verdict(self) -> Verdict:
@@ -208,6 +232,11 @@ class BlurReport:
             "worst_direction_deg": self.worst_direction_deg,
             "anisotropy": round(self.anisotropy, 6),
             "region": self.region,
+            "directions": {
+                str(k): None if v is None else round(v, 6)
+                for k, v in sorted(self.directions.items())
+            },
+            "motion_likely": self.motion_likely,
         }
 
 
@@ -230,11 +259,8 @@ def assess_blur(
         raise InvalidParameterError("max_score must be in (0, 1]")
     gray = as_gray(gray)  # BGR is accepted like in the other checks (luma, to_gray)
     inside = None if region is None else region_mask((gray.shape[0], gray.shape[1]), region)
-    fine = [
-        v
-        for v in reblur_directions(gray, sigma, inside, min_detail_fraction).values()
-        if v is not None
-    ]
+    fine_dirs = reblur_directions(gray, sigma, inside, min_detail_fraction)
+    fine = [v for v in fine_dirs.values() if v is not None]
     coarse = {
         a: v
         for a, v in reblur_directions(gray, direction_sigma, inside, min_detail_fraction).items()
@@ -253,4 +279,5 @@ def assess_blur(
         worst_direction_deg=worst_dir,
         anisotropy=aniso,
         region=region is not None,
+        directions=fine_dirs,
     )

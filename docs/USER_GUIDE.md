@@ -456,6 +456,10 @@ cfg = aik.AnalysisConfig(blur_region=(100, 100, 400, 300))
 cfg = aik.AnalysisConfig(quality=aik.QualityThresholds(blur_min_detail_fraction=0.01))
 ```
 
+Motion blur (D-048): `quality.blur.motion_likely` and the warning `quality.motion_blur` need a
+failing, directional blur that still has some detail along the blurred direction; blurred
+line textures (no detail along the lines) are not called motion. Per-direction scores are in
+`quality.blur.directions`.
 Motion blur: when the blur check fails and the blur is strongly directional (anisotropy
 > 0.15), `analyze` adds `quality.motion_blur` with the direction (0, 45, 90 or 135 degrees).
 

@@ -55,8 +55,6 @@ from .geometry.regions import PlaneRegion
 from .io.loader import LoadedImage, Source, load_image
 from .quality.report import QualityThresholds, assess_quality
 
-MOTION_ANISOTROPY = 0.15
-
 
 @dataclass(frozen=True)
 class WhiteBalanceSettings:
@@ -228,7 +226,7 @@ def _quality_findings(q: Any) -> list[Finding]:
                 f"blurred (score {q.blur.score.value:.3f} > {q.blur.score.limit})",
             )
         )
-        if q.blur.anisotropy > MOTION_ANISOTROPY:
+        if q.blur.motion_likely:
             out.append(
                 Finding(
                     "quality.motion_blur",

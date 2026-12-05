@@ -101,6 +101,8 @@ def test_motion_blur_is_caught_in_any_direction(angle: int) -> None:
     assert report.blur.worst_direction_deg is not None
     gap = abs(report.blur.worst_direction_deg - angle) % 180
     assert min(gap, 180 - gap) <= 22.5 + 1e-9
+    assert report.blur.motion_likely  # detail left along the motion (D-048)
+    assert report.blur.to_dict()["motion_likely"] is True
 
 
 @pytest.mark.parametrize("angle", [0, 45, 90, 135])
@@ -118,6 +120,43 @@ def test_defocus_is_isotropic() -> None:
     rep = assess_quality(cv2.GaussianBlur(detailed_bgr(9), (0, 0), 2.5))
     assert rep.blur.verdict is Verdict.FAIL
     assert rep.blur.anisotropy < 0.08
+    assert not rep.blur.motion_likely
+
+
+def _directional_texture(seed: int, angle: float = 0.0) -> np.ndarray:
+    """Fine lines along ``angle`` degrees: long correlation along, short across."""
+    rng = np.random.default_rng(seed)
+    g = cv2.GaussianBlur(rng.normal(0, 1, (1024, 1024)), (0, 0), sigmaX=12, sigmaY=0.7)
+    g = ((g - g.min()) / (g.max() - g.min()) * 170 + 40).astype(np.uint8)
+    if angle:
+        g = cv2.warpAffine(g, cv2.getRotationMatrix2D((512, 512), angle, 1.0), (1024, 1024))
+    return np.ascontiguousarray(g[256:768, 256:768])
+
+
+@pytest.mark.parametrize("angle", [0.0, 30.0, 45.0])
+@pytest.mark.parametrize("sigma", [1.0, 1.5])
+def test_blurred_directional_texture_is_not_called_motion(angle: float, sigma: float) -> None:
+    """Downstream report (D-048): a directional texture was reported as motion blur.
+
+    Slight defocus of a line texture is anisotropic, but there is no detail at all along the
+    lines (fine score ~1), unlike linear motion over isotropic detail."""
+    rep = assess_blur(cv2.GaussianBlur(_directional_texture(1, angle), (0, 0), sigma))
+    assert rep.verdict is Verdict.FAIL
+    assert rep.anisotropy > 0.15  # the old rule would have called this motion
+    assert not rep.motion_likely
+
+
+def test_motion_finding_follows_motion_likely() -> None:
+    import aiimagekit as aik
+
+    texture = cv2.GaussianBlur(_directional_texture(1), (0, 0), 1.0)
+    codes = {f.code for f in aik.analyze(texture).findings}
+    assert "quality.blur" in codes
+    assert "quality.motion_blur" not in codes
+    k = np.zeros((9, 9), np.float32)
+    k[4, :] = 1 / 9
+    moved = cv2.filter2D(detailed_texture(1), -1, k)
+    assert "quality.motion_blur" in {f.code for f in aik.analyze(moved).findings}
 
 
 def test_blur_verdict_threshold_is_a_parameter() -> None:
