@@ -17,6 +17,7 @@ Contents
    - [4.4 Colour](#44-colour)
    - [4.5 The VisualContext and its JSON schema](#45-the-visualcontext-and-its-json-schema)
    - [4.6 Evaluate a folder of your own photos](#46-evaluate-a-folder-of-your-own-photos)
+   - [4.7 Enhancing images](#47-enhancing-images)
 5. [Deciding accept or retake](#5-deciding-accept-or-retake)
 6. [Errors](#6-errors)
 7. [Accuracy and limits in plain words](#7-accuracy-and-limits-in-plain-words)
@@ -27,7 +28,8 @@ Contents
 ## 1. What AIImageKit is, and is not
 
 AIImageKit is a general-purpose Python library (Apache-2.0) that turns one image into one
-structured, versioned result. It does four things:
+structured, versioned result. It does four things, plus optional
+enhancement for display:
 
 - **Safe loading**: a format allow-list, size and pixel limits checked before decoding, a
   decompression-bomb guard, EXIF orientation, ICC profile to sRGB, and metadata *presence*
@@ -40,6 +42,9 @@ structured, versioned result. It does four things:
 - **Colour**: sRGB / CIELAB conversion, CIEDE2000, the colour of a region, a white-reference
   check, chart-free illuminant estimation and white balance, and optional colour-chart
   correction when you have a chart with known reference values.
+- **Enhancement** (separate, explicit call): denoising and exposure correction for display or
+  downstream use. Never part of `analyze()`, never measured on
+  ([4.7](#47-enhancing-images)).
 
 All of it is summarised by `aiimagekit.analyze()` in a `VisualContext`: verdicts, findings
 with stable codes, and every measurement, serialisable to JSON for storage, logs or an AI
@@ -51,8 +56,9 @@ It is **not**:
   means (accept, retake, warn) and owns the user-facing messages;
 - a trained ML model, an object detector, OCR or a face detector;
 - a network service. It makes no network calls; your images never leave your process;
-- an image editor or saver. It does not write files and cannot strip metadata (no save API
-  yet);
+- an image editor or saver. Apart from a few deterministic enhancements
+  ([4.7](#47-enhancing-images)) it does not change pixels; it does not write files and cannot
+  strip metadata (no save API yet);
 - a colorimetric instrument without a chart. Chart-free colour is *relative* (it removes a
   colour cast), not absolute;
 - validated on real photographs yet. Every number so far comes from synthetic images with
@@ -737,6 +743,111 @@ Use the results to choose thresholds per use case: collect photos people conside
 acceptable and unacceptable, look at the measured values (`quality.blur.score.value`,
 `quality.noise.sigma.value`, ...), and set limits between the two groups.
 
+### 4.7 Enhancing images
+
+`aiimagekit.enhance` makes an image nicer to *look at* or easier for a downstream step:
+denoising, exposure correction, and a small pipeline. It is a separate, explicit call:
+`analyze()` never enhances.
+
+> **Measure on the original, show the enhanced.** Enhancement changes exactly the values the
+> library measures: colour (Lab, white reference, region colour), exposure and noise. A
+> denoiser also smooths fine detail and can make a blurred photo look, and score, sharper.
+> Run `analyze()` / `assess_quality()` / `measure_region()` on the **original** image and
+> keep its verdicts; use the enhanced image only for display or for steps that do not judge
+> the capture. Every result repeats this in `result.note`.
+
+Every function takes a `uint8` BGR (or grey) image, returns an `EnhanceResult` with a **new**
+image (the input is never modified), the parameters used, and before / after measurements
+made with the library's own noise and exposure code. Same input, same options: byte-identical
+output.
+
+**Denoise.** Methods `nl_means` (default; non-local means, edge-preserving), `bilateral`
+(edge-preserving) and `gaussian` (blurs edges too). `strength` is `h` in grey levels for
+`nl_means`, the colour sigma for `bilateral` and the spatial sigma in pixels for `gaussian`;
+left out, it is derived from the measured noise (`nl_means`: `h` = noise sigma clamped to
+3-20; `bilateral`: 3 x sigma clamped to 10-75; `gaussian`: 1 px).
+
+```python
+import cv2
+
+from aiimagekit.enhance import denoise
+
+noisy = cv2.imread("noisy.png")
+result = denoise(noisy)  # nl_means, strength from the measured noise
+print(result.steps[0].method, result.params["denoise"]["h"])  # nl_means 8.21...
+before, after = result.before.noise_sigma, result.after.noise_sigma
+print(f"noise sigma {before:.1f} -> {after:.1f}")  # 8.2 -> 1.8
+cv2.imwrite("noisy_denoised.png", result.image)
+
+strong = denoise(noisy, method="bilateral", strength=40)
+print(strong.params["denoise"])  # sigma_color 40, sigma_space 3
+```
+
+**Correct exposure.** Methods `gamma_auto` (default: one gamma curve so the mean luma lands
+on `target_mean`, default 118, the sRGB value of an 18 % grey; images already within
+`tolerance` = 20 levels are left alone), `clahe` (adaptive histogram equalisation of the
+L* channel only: `clip_limit` 2.0, `tile_grid` 8) and `stretch` (luma percentiles
+`low_percentile` 1 / `high_percentile` 99 to 0 / 255, every pixel's channels scaled by the
+same factor so hue is kept).
+
+```python
+import cv2
+
+from aiimagekit.enhance import correct_exposure
+
+dark = cv2.imread("dark.jpg")
+fixed = correct_exposure(dark)  # gamma_auto
+gamma = fixed.params["exposure"]["gamma"]
+print(round(fixed.before.mean_luma), "->", round(fixed.after.mean_luma), gamma)  # 25 -> 118 0.33
+
+local = correct_exposure(dark, method="clahe", clip_limit=3.0, tile_grid=8)
+wide = correct_exposure(dark, method="stretch", low_percentile=0.5, high_percentile=99.5)
+print(round(local.after.mean_luma), round(wide.after.mean_luma))  # 52 130
+
+good = correct_exposure(cv2.imread("scene.jpg"))
+print(good.applied, good.steps[0].note)  # False: already within tolerance
+```
+
+**Pipeline.** `enhance()` runs, in a fixed order, white balance -> denoise -> exposure.
+Each step is optional: `None`/`False` skips it, `True` uses its defaults, a string picks the
+method, a dict passes options to the step's function (`aiimagekit.color.white_balance`,
+`denoise`, `correct_exposure`). Defaults: white balance off, denoise on, exposure on. A
+white-balance estimate the library finds unreliable is recorded with `applied=False` and
+not applied (pass `{"force": True}` to apply it anyway).
+
+```python
+import json
+
+import cv2
+
+from aiimagekit.enhance import enhance
+
+warm = cv2.imread("warm.png")
+paper = (40, 40, 160, 120)  # x, y, width, height of the white paper
+out = enhance(
+    warm,
+    white_balance={"reference_region": paper},
+    denoise="bilateral",
+    exposure={"method": "stretch"},
+)
+for step in out.steps:  # always in the order white_balance, denoise, exposure
+    luma = f"{step.before.mean_luma:.0f} -> {step.after.mean_luma:.0f}"
+    print(step.operation, step.method, step.applied, luma)
+cv2.imwrite("warm_enhanced.png", out.image)
+print(json.dumps(out.to_dict()["steps"][0]["params"], sort_keys=True)[:80], "...")
+print(out.note)
+```
+
+Keep the original next to the enhanced image: for colour and quality decisions, analyse the
+original.
+
+```python
+import aiimagekit as aik
+
+ctx = aik.analyze("noisy.png")  # judge the capture on the original
+print(ctx.to_dict()["quality"]["noise"]["verdict"])  # fail: the capture is noisy
+```
+
 ## 5. Deciding accept or retake
 
 Rules of thumb:
@@ -921,6 +1032,11 @@ The full list is in `docs/limitations.md`; the essentials:
   multi-frame files is analysed.
 - **Metadata** is reported by kind, from standard containers only; the library cannot strip
   it.
+- **Enhancement changes what is measured.** Denoised, white-balanced or exposure-corrected
+  images are for display or downstream use; measure colour and judge quality on the
+  original. Denoising can hide blur. Non-local means is slow: about 3.5 s per megapixel on
+  a 4-core desktop CPU (bilateral about 0.5 s); downscale large images first when they are
+  only for display.
 - **Performance.** Roughly 0.3 s for quality checks on a 12 MP image on a desktop CPU; markers,
   charts and white balance add time. `analyze` is CPU-bound, deterministic and holds no
   global state: run it in a worker for large uploads; it is safe in threads and processes.
@@ -973,6 +1089,11 @@ The `VisualContext` dict follows schema `aiimagekit.visual_context` 1.x: additiv
 only within major version 1. Finding and error codes are stable identifiers. The library
 itself is an alpha (0.1.0a1): Python function signatures may still change; check
 `CHANGELOG.md` when you move the pin.
+
+**Should I denoise or brighten a photo before `analyze()`?**
+No. Analyse the original: enhancement changes the measured colour, exposure and noise, and
+denoising can make a blurred photo pass. Enhance afterwards, for display
+([4.7](#47-enhancing-images)).
 
 **Where do I report a wrong verdict?**
 Open an issue with the measured values from `ctx.to_dict()` (not the photo, if it is

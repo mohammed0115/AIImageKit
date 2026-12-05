@@ -22,6 +22,8 @@ how to decide accept or retake, errors and FAQ.
 - **Colour without a chart**: illuminant estimation and white balance from a neutral surface
   or scene statistics, CIELAB and CIEDE2000, region colour; optional chart correction when
   you need absolute colour.
+- **Enhancement for display**: deterministic denoising and exposure correction with a
+  record of every step; kept apart from analysis, which always measures the original.
 - **One structured result for apps and AI agents**: a versioned, JSON-serialisable
   `VisualContext` with stable finding codes, a JSON Schema and a validator.
 - **Privacy of metadata**: reports *which* metadata a file carries (e.g. GPS), never the values.
@@ -64,6 +66,7 @@ Decide from finding codes and per-check verdicts, not from the top verdict alone
 | `aiimagekit.quality` | blur (re-blur score, direction), exposure, glare, noise; `QualityThresholds` |
 | `aiimagekit.geometry` | ArUco detection, plane pose from a marker layout, homographies, pixels per unit, quad detection, rectification |
 | `aiimagekit.color` | sRGB/Lab, CIEDE2000, region colour, white-reference check, chart-free illuminant estimation and white balance, optional chart correction |
+| `aiimagekit.enhance` | for display, never measured on: `denoise` (non-local means, bilateral, Gaussian), `correct_exposure` (auto gamma, CLAHE on L*, hue-preserving stretch), `enhance` pipeline (white balance -> denoise -> exposure); deterministic, before/after measurements |
 | `aiimagekit.context` | `VisualContext`, `FINDING_CODES`, `JSON_SCHEMA`, `validate_context` |
 | `aiimagekit.evaluate` | run over a folder of your own photos with human expectations (local only) |
 | `aiimagekit.core` | error classes and `ERROR_CODES`, `LoadLimits`, `Verdict`, `Measurement` |

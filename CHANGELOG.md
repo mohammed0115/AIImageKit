@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+Added (enhancement, D-037)
+- `aiimagekit.enhance`, a new subpackage for display / downstream use. Deterministic
+  (byte-identical output for the same input and options, independent of the OpenCV thread
+  count), never modifies the input, uint8 BGR in and out (gray expanded, 4-channel refused).
+  - `denoise(image, method="nl_means" | "bilateral" | "gaussian", strength=None)`: non-local
+    means (patch 7, search 21, `h` = measured noise sigma clamped to 3-20), bilateral
+    (colour sigma = 3 x noise sigma clamped to 10-75, spatial sigma 3), Gaussian (sigma 1 px).
+  - `correct_exposure(image, method="gamma_auto" | "clahe" | "stretch")`: gamma solved so the
+    mean luma reaches `target_mean` 118 (left alone within `tolerance` 20, gamma clamped to
+    0.25-4); CLAHE on L* (`clip_limit` 2, `tile_grid` 8); luma percentile stretch 1-99 with
+    per-pixel channel scaling (hue kept).
+  - `enhance(image, white_balance=None, denoise=True, exposure=True)`: fixed order white
+    balance -> denoise -> exposure, every step recorded (`EnhanceStep`); an unreliable
+    white-balance estimate is recorded, not applied, unless forced.
+  - `EnhanceResult` (`image`, `steps`, `before`/`after` `ImageStats` from the library's noise
+    and exposure code, `params`, `note`, `to_dict()`).
+- Documentation: user guide section 4.7 "Enhancing images", limitation L18, D-037. Colour
+  measurements and quality verdicts belong on the original image; `analyze()` is unchanged
+  and never enhances.
+- Tests: 119 for the new subpackage (determinism, no mutation, noise reduction with edge
+  retention, exposure towards target, hue preservation, invalid options, pipeline order).
+
 Fixed (verdict follows finding severities, D-036)
 - A noise-only image had top-level and quality verdict `fail` although its only finding,
   `quality.noise`, is a warning. Checks whose failure is a WARNING finding are now advisory:

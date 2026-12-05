@@ -161,3 +161,18 @@ def test_analyze_never_enhances() -> None:
         tree = ast.parse((pkg / name).read_text("utf-8"))
         mods = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         assert not any("enhance" in m for m in mods), name
+
+
+def test_output_does_not_depend_on_the_thread_count() -> None:
+    import cv2
+
+    img = _scene()
+    before = cv2.getNumThreads()
+    try:
+        outs = []
+        for n in (1, 3):
+            cv2.setNumThreads(n)
+            outs.append(enhance(img, white_balance="grey_world", exposure="clahe").image)
+    finally:
+        cv2.setNumThreads(before)
+    assert outs[0].tobytes() == outs[1].tobytes()

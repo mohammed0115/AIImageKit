@@ -1,4 +1,4 @@
-# Capability matrix (MVP-A, 0.1.0a1, with W1 hardening and W2 chart-free colour)
+# Capability matrix (MVP-A, 0.1.0a1, with W1 hardening, W2 chart-free colour and enhancement)
 
 > Single source for capability status of the code on this branch; the program-level capability
 > CSV lives on the research branch `research/cto-aii-001` (`docs/cto/CAPABILITY_MATRIX.csv`).
@@ -42,8 +42,11 @@ expectations. Nothing is *verified (real)* yet: no real photos have been evaluat
 | e2 | JSON Schema + validator, schema file in sync | `JSON_SCHEMA`, `validate_context`, `docs/visual_context.schema.json` | implemented | test_analyze | file == code | validator is structural, not full JSON Schema |
 | f1 | Photo-folder evaluation harness | `aiimagekit.evaluate`, `tools/evaluate_folder.py` | implemented | test_evaluate: 2| human `*.expect.json` sidecars | no real photos evaluated yet |
 | g1 | Hygiene: no network, no framework, no client vocabulary | - | verified | test_package_hygiene: 4 | AST scan of imports; SHA-256 digests of banned word tokens over the package and the repository text (OD-D) | |
-| g2 | Subpackage layering | - | verified | test_layering: 3 | AST scan of relative and absolute imports; checker tested on synthetic violations | D-024 |
+| g2 | Subpackage layering (`enhance` may import core, quality, color) | - | verified | test_layering: 3 | AST scan of relative and absolute imports; checker tested on synthetic violations | D-024, D-037 |
+| h1 | Denoise: non-local means (default, auto strength from measured noise), bilateral, Gaussian; before/after noise; deterministic, input untouched | `aiimagekit.enhance.denoise` | verified (synthetic) | test_enhance_denoise: 44 | step edge plus Gaussian noise sigma 5/10/20: library noise estimate falls by > 50 % for every method; one-pixel edge step kept >= 80 % (NLM, bilateral), Gaussian < 60 % (documented); repeat runs byte-identical | for display only; can hide blur (L18); NLM ~3.5 s/MP |
+| h2 | Exposure correction: auto gamma to a target mean luma, CLAHE on L*, hue-preserving luma percentile stretch; before/after exposure | `aiimagekit.enhance.correct_exposure` | verified (synthetic) | test_enhance_exposure: 55 | gain-scaled tinted textures (0.2, 0.35, 1.6): mean moves towards 118 for every method, gamma lands within 3 levels; well-exposed image untouched by gamma, full-range image changes < 3 levels under stretch; Lab hue of a coloured patch within 2 deg (stretch) / 5 deg (CLAHE); channel ratios kept by stretch | cannot recover clipped data (L18) |
+| h3 | Enhancement pipeline, fixed order white balance -> denoise -> exposure, per-step record, unreliable white balance recorded not applied | `aiimagekit.enhance.enhance` | verified (synthetic) | test_enhance_pipeline: 20 | equals the steps run by hand (bytes); step records chain (after of one = before of next); neutral card cast removed by the reference-surface step; identical output at 1 and 3 OpenCV threads; `analyze`/`evaluate` do not import it | display only (D-037) |
 | - | Texture analysis | - | not started | - | - | out of MVP-A time |
 
-Totals: 327 tests pass, 0 skipped. ruff: clean. mypy --strict on the
+Totals: 453 tests pass, 0 skipped. ruff: clean. mypy --strict on the
 package: 0 errors, no ignores in the package.

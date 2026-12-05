@@ -1,4 +1,4 @@
-# Known limitations (MVP-A, W1 hardening, W2 chart-free colour)
+# Known limitations (MVP-A, W1 hardening, W2 chart-free colour, enhancement)
 
 L0. **No real-photo evidence.** Every number in this repository comes from synthetic images.
 Default thresholds are provisional until they are calibrated on real photos with human expectations.
@@ -123,3 +123,27 @@ L17. **Estimation statistics run on a decimated image** (integer stride down to 
 `IlluminantParams.max_pixels`, default 1 MP); grey-edge then sees edges at that scale. The
 correction itself is applied at full resolution in 256-row strips. Pixels pushed outside the
 sRGB gamut or full scale by the correction are clipped and counted in a warning.
+
+L18. **Enhancement is for display; measure on the original** (`aiimagekit.enhance`, D-037).
+Denoising, exposure correction and white balance change exactly what the library measures:
+- colour: Lab, region colour, white reference and cast all change (gamma changes saturation;
+  CLAHE moves L* and, through 8-bit Lab rounding, hue by up to a few degrees on dark colours;
+  white balance changes every colour). Measure colour on the original;
+- quality: denoising lowers the noise estimate and smooths fine detail, so a blurred photo
+  can look sharper and its blur score changes; exposure correction moves the mean luma,
+  clipping fractions and the noise level in the shadows. Judge blur, exposure, noise and
+  glare on the original. `analyze()` never enhances; enhancement is an explicit call, and
+  every `EnhanceResult.note` repeats this rule.
+- denoising cannot tell noise from fine texture: on finely textured content the automatic
+  strength (from the noise estimate, which texture inflates, L4) removes some texture, and
+  noise whose grain is larger than the 7 x 7 patch survives. Colour noise uncorrelated
+  between channels reads lower in the luma-based estimate than it is per channel;
+- exposure correction cannot recover clipped highlights or crushed shadows; `gamma_auto`
+  only reaches its target within `[min_gamma, max_gamma]` (recorded in the step note);
+  `clahe` raises local contrast in well-exposed images too; `stretch` keeps channel ratios
+  and lowers its gain where a channel would clip, so very saturated bright pixels are
+  stretched less;
+- only uint8 input (gray is expanded to BGR, 4-channel input is refused); non-local means is
+  slow (about 3.5 s per megapixel on a 4-core CPU) and has no deadline (CORE-03);
+- determinism is byte-for-byte for the same OpenCV build (pinned, D-003); a different OpenCV
+  build may round differently.
