@@ -56,6 +56,6 @@ expectations. Nothing is *verified (real)* yet: no real photos have been evaluat
 | h3 | Enhancement pipeline, fixed order white balance -> denoise -> exposure, per-step record, unreliable white balance recorded not applied | `aiimagekit.enhance.enhance` | verified (synthetic) | test_enhance_pipeline: 20 | equals the steps run by hand (bytes); step records chain (after of one = before of next); neutral card cast removed by the reference-surface step; identical output at 1 and 3 OpenCV threads; `analyze`/`evaluate` do not import it | display only (D-037) |
 | - | Texture analysis | - | not started | - | - | out of MVP-A time |
 
-Totals: 519 tests; CI (no pillow-heif) runs 518 and skips 1, the dependency-floor job
+Totals: 541 tests; CI (no pillow-heif) runs 540 and skips 1, the dependency-floor job
 (Pillow 11.0, no AVIF codec) skips 2. ruff: clean. mypy --strict on the
 package: 0 errors, no ignores in the package.
