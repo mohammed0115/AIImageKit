@@ -355,6 +355,15 @@ def analyze(
                         f"pose from {len(pose.marker_ids)} marker(s) only",
                     )
                 )
+            if pose.inconsistent:
+                findings.append(
+                    Finding(
+                        "geometry.pose_inconsistent",
+                        Severity.WARNING,
+                        f"pose fits {pose.n_inliers} of {pose.n_points} corners within "
+                        f"{pose.ransac_px:.1f} px; RMS over all corners {pose.rms_all_px:.1f} px",
+                    )
+                )
     quad: QuadDetection | None = None
     if cfg.detect_quad:
         quad = detect_quad(bgr)

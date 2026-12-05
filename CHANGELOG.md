@@ -16,6 +16,14 @@ Changed (batch 2: ArUco detection, D-045)
   markers on OpenCV 4.12/4.13 that 4.10 found); an id detected twice keeps its largest
   detection.
 
+Changed (batch 2: plane pose, D-046)
+- **Behaviour change:** the pose inlier threshold is relative to the marker size
+  (`max(3 px, 5 % of the median marker side)`) unless `ransac_px` is given; a minority RANSAC
+  model gives way to the least-squares fit on all corners when that keeps more corners.
+- `PlanePose` and `geometry.plane_pose` report `reprojection_rms_all_px`,
+  `reprojection_max_all_px`, `inlier_fraction` and `ransac_px`; new WARNING finding
+  `geometry.pose_inconsistent`.
+
 Fixed (batch 2)
 - `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
   `immerkaer_sigma` and `assess_noise` accept a uint8 BGR image like the other checks

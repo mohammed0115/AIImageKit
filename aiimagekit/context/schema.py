@@ -42,6 +42,11 @@ FINDING_CODES: dict[str, str] = {
     "quality.noise": "noise level above limit",
     "geometry.no_markers": "a marker layout was given but too few markers were found",
     "geometry.pose_extrapolated": "plane pose rests on few markers: far regions are extrapolated",
+    "geometry.pose_inconsistent": (
+        "the plane pose disagrees with many detected marker corners (fewer than half are "
+        "inliers, or the RMS error over all corners exceeds the inlier threshold): lens "
+        "distortion or bad detections; plane measurements are unreliable"
+    ),
     "geometry.no_quad": "quadrilateral detection was requested but none was found",
     "color.not_calibrated": "a chart was given but could not be measured",
     "color.calibration_failed": "chart Delta-E after correction exceeds the limit",

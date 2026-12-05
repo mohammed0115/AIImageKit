@@ -159,8 +159,28 @@ class PlanePose:
     marker_ids: tuple[int, ...]
     n_points: int
     n_inliers: int
-    rms_px: float
-    max_px: float
+    rms_px: float  # over the inliers
+    max_px: float  # over the inliers
+    #: Reprojection error over every point, inliers and outliers (D-046).
+    rms_all_px: float = 0.0
+    max_all_px: float = 0.0
+    #: Inlier threshold used (pixels).
+    ransac_px: float = 0.0
+
+    @property
+    def inlier_fraction(self) -> float:
+        return self.n_inliers / self.n_points if self.n_points else 0.0
+
+    @property
+    def minority_inliers(self) -> bool:
+        """The pose rests on fewer than half of the detected corners (D-046)."""
+        return 2 * self.n_inliers < self.n_points
+
+    @property
+    def inconsistent(self) -> bool:
+        """Minority of inliers, or an RMS error over all corners above the inlier threshold:
+        the corners do not fit one plane homography (lens distortion, bad detections)."""
+        return self.minority_inliers or self.rms_all_px > self.ransac_px
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -171,6 +191,10 @@ class PlanePose:
             "n_inliers": self.n_inliers,
             "reprojection_rms_px": round(self.rms_px, 4),
             "reprojection_max_px": round(self.max_px, 4),
+            "reprojection_rms_all_px": round(self.rms_all_px, 4),
+            "reprojection_max_all_px": round(self.max_all_px, 4),
+            "inlier_fraction": round(self.inlier_fraction, 6),
+            "ransac_px": round(self.ransac_px, 4),
         }
 
 
@@ -178,34 +202,61 @@ def estimate_plane_pose(
     found: list[DetectedMarker],
     layout: MarkerLayout,
     min_markers: int = 2,
-    ransac_px: float = 3.0,
+    ransac_px: float | None = None,
+    ransac_rel: float = 0.05,
 ) -> PlanePose | None:
     """Plane pose from detected markers of the layout; None with fewer than ``min_markers``.
 
     One marker (4 corners) determines a homography exactly but extrapolates badly away from
-    it, so the default asks for two.
+    it, so the default asks for two. The inlier threshold is ``ransac_px`` when given, else
+    ``max(3, ransac_rel * median marker side in pixels)`` (D-046). When RANSAC keeps fewer
+    than half of the corners, the least-squares fit on all corners is used instead if it
+    keeps more corners within the threshold; ``PlanePose.minority_inliers`` flags a pose that
+    still rests on a minority.
     """
     if min_markers < 1:
         raise InvalidParameterError("min_markers must be >= 1")
+    if ransac_px is not None and not ransac_px > 0:
+        raise InvalidParameterError("ransac_px must be > 0")
+    if not 0.0 < ransac_rel < 1.0:
+        raise InvalidParameterError("ransac_rel must be in (0, 1)")
     known = [m for m in found if m.marker_id in layout.corners]
     if len(known) < min_markers:
         return None
     plane = np.vstack([layout.corners[m.marker_id] for m in known])
     image = np.vstack([m.corners for m in known])
+    if ransac_px is None:
+        sides = [
+            float(np.linalg.norm(m.corners[(k + 1) % 4] - m.corners[k]))
+            for m in known
+            for k in range(4)
+        ]
+        thr = max(3.0, ransac_rel * float(np.median(sides)))
+    else:
+        thr = float(ransac_px)
     if len(known) >= 2:
-        _, inl = fit_homography(plane, image, ransac_px)
+        _, inl = fit_homography(plane, image, thr)
         if inl.sum() < 4:
             return None
         # RANSAC's mask comes from a minimal 4-point model; re-classify every point against
         # the least-squares fit on its inliers, then refit (one refinement round).
         h0, _ = fit_homography(plane[inl], image[inl])
-        inl = reprojection_errors(h0, plane, image) <= ransac_px
+        err0 = reprojection_errors(h0, plane, image)
+        if 2 * int(np.count_nonzero(err0 <= thr)) < len(plane):
+            # A minority model can fit a few corners exactly and miss the rest by tens of
+            # pixels (lens distortion); the plain least-squares fit spreads the error.
+            h_all, _ = fit_homography(plane, image)
+            err_all = reprojection_errors(h_all, plane, image)
+            if np.count_nonzero(err_all <= thr) > np.count_nonzero(err0 <= thr):
+                err0 = err_all
+        inl = err0 <= thr
         if inl.sum() < 4:
             return None
     else:
         inl = np.ones(len(plane), dtype=bool)
     h, _ = fit_homography(plane[inl], image[inl])
     err = reprojection_errors(h, plane[inl], image[inl])
+    err_all = reprojection_errors(h, plane, image)
     return PlanePose(
         plane_to_image=h,
         marker_ids=tuple(m.marker_id for m in known),
@@ -213,4 +264,7 @@ def estimate_plane_pose(
         n_inliers=int(inl.sum()),
         rms_px=float(np.sqrt(np.mean(err**2))),
         max_px=float(np.max(err)),
+        rms_all_px=float(np.sqrt(np.mean(err_all**2))),
+        max_all_px=float(np.max(err_all)),
+        ransac_px=thr,
     )

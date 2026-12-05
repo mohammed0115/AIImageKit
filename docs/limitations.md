@@ -69,7 +69,11 @@ Before schema 1.3.0 any check that did not pass made the verdict `fail`.
 
 L5. **Geometry has no lens-distortion model.** Wide-angle phone lenses bend straight lines;
 homographies then fit with larger residuals and rectified images are slightly curved. A
-`reprojection_rms_px` above ~1 px is a sign of this (or of bad detections).
+`reprojection_rms_px` above ~1 px is a sign of this (or of bad detections). The inlier
+threshold is relative to the marker size (5 % of the median side, at least 3 px, D-046);
+`reprojection_rms_all_px` is the error over every corner, and `geometry.pose_inconsistent`
+(warning) is raised when fewer than half the corners are inliers or that RMS exceeds the
+threshold. Moderate distortion that stays inside the threshold is not flagged.
 
 L6. **Few markers extrapolate.** With 2 markers on one side of a plane, the far side was
 2.1 px off in tests; `geometry.pose_extrapolated` is emitted below 3 markers.

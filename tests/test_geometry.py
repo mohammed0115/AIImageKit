@@ -6,8 +6,10 @@ import cv2
 import numpy as np
 import pytest
 
+import aiimagekit as aik
 from aiimagekit.core import InvalidParameterError
 from aiimagekit.geometry import (
+    DetectedMarker,
     apply_homography,
     camera_homography,
     detect_markers,
@@ -175,3 +177,61 @@ def test_rectify_rejects_bad_regions() -> None:
     img = np.zeros((50, 50, 3), np.uint8)
     with pytest.raises(InvalidParameterError):
         rectify_plane(img, np.eye(3), (10, 10, 5, 20), 1.0)
+
+
+def _barrel(img: np.ndarray, k: float) -> np.ndarray:
+    h, w = img.shape[:2]
+    yy, xx = np.mgrid[:h, :w].astype(np.float32)
+    cx, cy = w / 2, h / 2
+    dx, dy = xx - cx, yy - cy
+    r2 = (dx * dx + dy * dy) / (max(w, h) / 2) ** 2
+    mx = (cx + dx * (1 + k * r2)).astype(np.float32)
+    my = (cy + dy * (1 + k * r2)).astype(np.float32)
+    return np.asarray(
+        cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderValue=(150, 150, 150)), dtype=np.uint8
+    )
+
+
+def test_pose_threshold_is_relative_to_marker_size() -> None:
+    found = detect_markers(view_plane(render_plane()).frame)
+    pose = estimate_plane_pose(found, marker_layout())
+    assert pose is not None
+    sides = [np.linalg.norm(m.corners[1] - m.corners[0]) for m in found]
+    assert pose.ransac_px == pytest.approx(max(3.0, 0.05 * float(np.median(sides))), rel=0.05)
+    assert pose.ransac_px > 3.0
+    assert not pose.inconsistent
+    assert pose.to_dict()["inlier_fraction"] == 1.0
+    fixed = estimate_plane_pose(found, marker_layout(), ransac_px=3.0)
+    assert fixed is not None
+    assert fixed.ransac_px == 3.0
+    with pytest.raises(InvalidParameterError):
+        estimate_plane_pose(found, marker_layout(), ransac_px=0.0)
+    with pytest.raises(InvalidParameterError):
+        estimate_plane_pose(found, marker_layout(), ransac_rel=1.5)
+
+
+def test_minority_pose_is_flagged_and_all_corner_error_reported() -> None:
+    """Downstream report (D-046): 6 of 16 corners, 28.7 px off elsewhere, passed silently."""
+    found = detect_markers(view_plane(render_plane()).frame)
+    rng = np.random.default_rng(3)
+    spoiled = [
+        DetectedMarker(m.marker_id, m.corners + (0 if i < 2 else rng.uniform(-60, 60, (4, 2))))
+        for i, m in enumerate(found)
+    ]
+    pose = estimate_plane_pose(spoiled, marker_layout())
+    assert pose is not None
+    assert pose.minority_inliers
+    assert pose.inconsistent
+    assert pose.max_all_px > 10 * pose.max_px
+
+
+def test_lens_distortion_gives_a_pose_inconsistent_warning() -> None:
+    img = view_plane(render_plane()).frame
+    cfg = aik.AnalysisConfig(marker_layout=marker_layout())
+    clean = aik.analyze(img, cfg)
+    assert "geometry.pose_inconsistent" not in {f.code for f in clean.findings}
+    bent = aik.analyze(_barrel(img, 0.2), cfg)
+    codes = {f.code: f.severity.value for f in bent.findings}
+    assert codes.get("geometry.pose_inconsistent") == "warning"
+    pose = bent.to_dict()["geometry"]["plane_pose"]
+    assert pose["reprojection_rms_all_px"] > pose["ransac_px"]

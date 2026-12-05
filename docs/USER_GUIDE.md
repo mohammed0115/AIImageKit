@@ -988,7 +988,12 @@ RETAKE = {  # codes that, for this application, mean "take the photo again"
     "quality.glare": "Reflections: change the angle.",
     "geometry.no_markers": "Keep all markers in the frame.",
 }
-WARN = {"quality.noise", "geometry.pose_extrapolated", "color.white_balance_unreliable"}
+WARN = {
+    "quality.noise",
+    "geometry.pose_extrapolated",
+    "geometry.pose_inconsistent",
+    "color.white_balance_unreliable",
+}
 REQUIRED = ["blur", "exposure"]  # quality checks that must have been measured
 
 
@@ -1041,6 +1046,7 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 | `quality.noise` | warning | noise sigma above limit | accept or retake per use; check blur alongside |
 | `geometry.no_markers` | error | marker layout given, fewer than `min_markers` found | retake with markers in view |
 | `geometry.pose_extrapolated` | warning | pose rests on fewer than `well_supported_markers` (3) | accept with care far from the markers |
+| `geometry.pose_inconsistent` | warning | fewer than half the marker corners fit the pose, or the RMS error over all corners (`reprojection_rms_all_px`) exceeds the inlier threshold (`ransac_px`, 5 % of the marker side, at least 3 px) | lens distortion (wide-angle) or bad detections: do not trust plane measurements; retake from further away |
 | `geometry.no_quad` | warning | quad detection requested, none found | retake or fall back |
 | `color.not_calibrated` | error | chart given but not measurable (no pose, patches unusable) | retake with chart and markers in view |
 | `color.calibration_failed` | error | chart CIEDE2000 after correction above limits | retake; check light and chart values |
