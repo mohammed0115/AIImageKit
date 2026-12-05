@@ -1,0 +1,158 @@
+{
+ "accessed": "2026-12-04",
+ "rows": [
+  {
+   "key": "NUMPY",
+   "id": "10.1038/s41586-020-2649-2",
+   "status": "DOI_RESOLVES",
+   "title": "Array programming with NumPy",
+   "first_author": "Charles R. Harris",
+   "venue": "Nature",
+   "year": 2020
+  },
+  {
+   "key": "SCIPY",
+   "id": "10.1038/s41592-019-0686-2",
+   "status": "DOI_RESOLVES",
+   "title": "SciPy 1.0: fundamental algorithms for scientific computing in Python",
+   "first_author": "Pauli Virtanen",
+   "venue": "Nature Methods",
+   "year": 2020
+  },
+  {
+   "key": "SKIMAGE",
+   "id": "10.7717/peerj.453",
+   "status": "DOI_RESOLVES",
+   "title": "scikit-image: image processing in Python",
+   "first_author": "Stéfan van der Walt",
+   "venue": "PeerJ",
+   "year": 2014
+  },
+  {
+   "key": "DONUT",
+   "id": "10.1007/978-3-031-19815-1_29",
+   "status": "DOI_RESOLVES",
+   "title": "OCR-Free Document Understanding Transformer",
+   "first_author": "Geewook Kim",
+   "venue": "Lecture Notes in Computer Science",
+   "year": 2022
+  },
+  {
+   "key": "DETR",
+   "id": "10.1007/978-3-030-58452-8_13",
+   "status": "DOI_RESOLVES",
+   "title": "End-to-End Object Detection with Transformers",
+   "first_author": "Nicolas Carion",
+   "venue": "Lecture Notes in Computer Science",
+   "year": 2020
+  },
+  {
+   "key": "DATASHEETS",
+   "id": "10.1145/3458723",
+   "status": "DOI_RESOLVES",
+   "title": "Datasheets for datasets",
+   "first_author": "Timnit Gebru",
+   "venue": "Communications of the ACM",
+   "year": 2021
+  },
+  {
+   "key": "PECH",
+   "id": "10.1109/icpr.2000.903548",
+   "status": "DOI_RESOLVES",
+   "title": "Diatom autofocusing in brightfield microscopy: a comparative study",
+   "first_author": "J.L. Pech-Pacheco",
+   "venue": "Proceedings 15th International Conference on Pattern Recognition. ICPR-2000",
+   "year": null
+  },
+  {
+   "key": "CIEDE2000",
+   "id": "10.1002/col.20070",
+   "status": "DOI_RESOLVES",
+   "title": "The CIEDE2000 color-difference formula: Implementation notes, supplementary test data, and mathematical observations",
+   "first_author": "Gaurav Sharma",
+   "venue": "Color Research &amp; Application",
+   "year": 2004
+  },
+  {
+   "key": "CLIP",
+   "id": "arXiv:2103.00020",
+   "status": "ARXIV_FOUND",
+   "title": "Learning Transferable Visual Models From Natural Language Supervision",
+   "first_author": "Alec Radford",
+   "year": "2021",
+   "journal_ref": null
+  },
+  {
+   "key": "IMAGENETC",
+   "id": "arXiv:1903.12261",
+   "status": "ARXIV_FOUND",
+   "title": "Benchmarking Neural Network Robustness to Common Corruptions and Perturbations",
+   "first_author": "Dan Hendrycks",
+   "year": "2019",
+   "journal_ref": null
+  },
+  {
+   "key": "PPOCR",
+   "id": "arXiv:2009.09941",
+   "status": "ARXIV_FOUND",
+   "title": "PP-OCR: A Practical Ultra Lightweight OCR System",
+   "first_author": "Yuning Du",
+   "year": "2020",
+   "journal_ref": null
+  },
+  {
+   "key": "SAM2",
+   "id": "arXiv:2408.00714",
+   "status": "ARXIV_FOUND",
+   "title": "SAM 2: Segment Anything in Images and Videos",
+   "first_author": "Nikhila Ravi",
+   "year": "2024",
+   "journal_ref": null
+  },
+  {
+   "key": "DINOV2",
+   "id": "arXiv:2304.07193",
+   "status": "ARXIV_FOUND",
+   "title": "DINOv2: Learning Robust Visual Features without Supervision",
+   "first_author": "Maxime Oquab",
+   "year": "2023",
+   "journal_ref": null
+  },
+  {
+   "key": "NORTHCUTT",
+   "id": "arXiv:2103.14749",
+   "status": "ARXIV_FOUND",
+   "title": "Pervasive Label Errors in Test Sets Destabilize Machine Learning Benchmarks",
+   "first_author": "Curtis G. Northcutt",
+   "year": "2021",
+   "journal_ref": "35th Conference on Neural Information Processing Systems (NeurIPS 2021) Track on Datasets and Benchmarks"
+  },
+  {
+   "key": "PYTORCH",
+   "id": "arXiv:1912.01703",
+   "status": "ARXIV_FOUND",
+   "title": "PyTorch: An Imperative Style, High-Performance Deep Learning Library",
+   "first_author": "Adam Paszke",
+   "year": "2019",
+   "journal_ref": null
+  },
+  {
+   "key": "QARI",
+   "id": "arXiv:2506.02295",
+   "status": "ARXIV_FOUND",
+   "title": "QARI-OCR: High-Fidelity Arabic Text Recognition through Multimodal Large Language Model Adaptation",
+   "first_author": "Ahmed Wasfy",
+   "year": "2025",
+   "journal_ref": null
+  },
+  {
+   "key": "TROJAN",
+   "id": "arXiv:2111.00169",
+   "status": "ARXIV_FOUND",
+   "title": "Trojan Source: Invisible Vulnerabilities",
+   "first_author": "Nicholas Boucher",
+   "year": "2021",
+   "journal_ref": null
+  }
+ ]
+}
