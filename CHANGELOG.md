@@ -9,6 +9,13 @@ Added (batch 2: blur in a region, D-044)
   off): too little texture gives `not_measured` instead of a blurred score.
 - VisualContext schema 1.4.0 -> 1.5.0 (additive: `quality.blur.region`).
 
+Changed (batch 2: ArUco detection, D-045)
+- `MarkerDetectorSettings` exposes the ArUco detector parameters (`detect_markers(settings=)`,
+  `AnalysisConfig.marker_detector`; any OpenCV parameter through `extra`).
+- **Behaviour change:** default `min_marker_distance_rate` 0.08 (OpenCV's 0.125 dropped
+  markers on OpenCV 4.12/4.13 that 4.10 found); an id detected twice keeps its largest
+  detection.
+
 Fixed (batch 2)
 - `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
   `immerkaer_sigma` and `assess_noise` accept a uint8 BGR image like the other checks

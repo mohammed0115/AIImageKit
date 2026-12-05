@@ -44,6 +44,7 @@ from .exposure_names import EXPOSURE_FINDINGS
 from .geometry.homography import apply_homography, local_scale
 from .geometry.markers import (
     DetectedMarker,
+    MarkerDetectorSettings,
     MarkerLayout,
     PlanePose,
     detect_markers,
@@ -107,6 +108,8 @@ class AnalysisConfig:
     blur_on_markers: bool = False
     #: Marker positions on the plane of interest (enables plane pose / colour chart).
     marker_layout: MarkerLayout | None = None
+    #: ArUco detector parameters (D-045).
+    marker_detector: MarkerDetectorSettings = field(default_factory=MarkerDetectorSettings)
     min_markers: int = 2
     #: Below this many markers the pose is flagged as extrapolated.
     well_supported_markers: int = 3
@@ -314,7 +317,7 @@ def analyze(
 
     found: list[DetectedMarker] = []
     if cfg.marker_layout is not None:
-        found = detect_markers(bgr, cfg.marker_layout.dictionary)
+        found = detect_markers(bgr, cfg.marker_layout.dictionary, cfg.marker_detector)
 
     # ---- quality
     q = assess_quality(

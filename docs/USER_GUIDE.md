@@ -563,6 +563,21 @@ print(miss.to_dict()["geometry"]["verdict"], [f.code for f in miss.findings])
 A `reprojection_rms_px` above about 1 px suggests bad detections or lens distortion (there is
 no lens-distortion model).
 
+**Detector parameters.** `detect_markers(image, dictionary, settings)` and
+`AnalysisConfig(marker_detector=...)` take a `MarkerDetectorSettings` (D-045). The library's
+default `min_marker_distance_rate` is 0.08 (OpenCV's own default 0.125 drops some markers on
+OpenCV 4.12 and 4.13). Any other OpenCV detector parameter goes through `extra`:
+
+```python
+from aiimagekit.geometry import MarkerDetectorSettings
+
+settings = MarkerDetectorSettings(extra={"adaptiveThreshConstant": 10})
+cfg = aik.AnalysisConfig(marker_layout=layout, marker_detector=settings)
+```
+
+Check a change on your own photos: on synthetic scenes a constant of 10 found fewer small
+markers than the default 7.
+
 ### 4.4 Colour
 
 #### sRGB, Lab and CIEDE2000
