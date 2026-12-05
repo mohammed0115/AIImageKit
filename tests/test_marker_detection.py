@@ -51,8 +51,9 @@ def test_jpeg_scenes_detect_markers_without_duplicates(
         assert len(ids) == len(set(ids))  # one detection per id
         assert set(ids) <= set(IDS)
         found_total += len(ids)
-    # Same count measured on OpenCV 4.10, 4.12 and 4.13 with the default settings.
-    assert found_total >= expected
+    # Same count measured on OpenCV 4.10, 4.12 and 4.13 (x86_64 Linux) with the default
+    # settings; macOS arm64 wheels found one marker fewer at 30 px (JPEG decoder rounding).
+    assert found_total >= expected - 1
 
 
 def test_default_beats_or_equals_opencv_default_filter() -> None:
