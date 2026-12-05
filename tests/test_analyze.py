@@ -60,6 +60,80 @@ def test_degradations_become_findings() -> None:
     assert "quality.blur" in ctx.summary() or "blurred" in ctx.summary()
 
 
+# ---------- verdict rule (D-036): only ERROR-level failures make the verdict fail ----------
+
+
+def _noisy(img: np.ndarray, sigma: float = 12.0) -> np.ndarray:
+    rng = np.random.default_rng(0)
+    return np.clip(img + rng.normal(0.0, sigma, img.shape), 0, 255).astype(np.uint8)
+
+
+def _severities(ctx: aik.VisualContext) -> dict[str, str]:
+    return {f.code: f.severity.value for f in ctx.findings}
+
+
+def test_noise_only_is_a_warning_not_a_fail() -> None:
+    ctx = aik.analyze(_noisy(detailed_bgr(11)))
+    q = ctx.to_dict()["quality"]
+    assert q["noise"]["verdict"] == "fail"  # the check itself still reports its limit
+    assert q["failing"] == ["noise"]
+    assert q["warnings"] == ["noise"]
+    assert q["verdict"] == "pass"
+    assert ctx.verdict is Verdict.PASS
+    assert _severities(ctx) == {"quality.noise": "warning"}
+    assert ctx.summary().startswith("Verdict pass. warning:")
+
+
+def test_blur_only_fails() -> None:
+    ctx = aik.analyze(cv2.GaussianBlur(detailed_bgr(11), (0, 0), 3.0))
+    q = ctx.to_dict()["quality"]
+    assert q["failing"] == ["blur"]
+    assert q["warnings"] == []
+    assert q["verdict"] == "fail"
+    assert ctx.verdict is Verdict.FAIL
+    assert _severities(ctx) == {"quality.blur": "error"}
+
+
+def test_blur_and_noise_fail_on_the_blur() -> None:
+    # Added noise would read as detail and hide the blur (limitations L1), so the noise limit
+    # is lowered instead to make both checks fail on one blurred image.
+    cfg = aik.AnalysisConfig(quality=aik.QualityThresholds(max_noise_sigma=0.05))
+    ctx = aik.analyze(cv2.GaussianBlur(detailed_bgr(11), (0, 0), 3.0), cfg)
+    q = ctx.to_dict()["quality"]
+    assert q["failing"] == ["blur", "noise"]
+    assert q["warnings"] == ["noise"]
+    assert q["verdict"] == "fail"
+    assert ctx.verdict is Verdict.FAIL
+    assert _severities(ctx) == {"quality.blur": "error", "quality.noise": "warning"}
+
+
+def test_flat_image_is_not_measured_even_with_a_noise_warning() -> None:
+    flat = np.full((300, 400, 3), 128, np.uint8)
+    ctx = aik.analyze(flat)
+    assert ctx.verdict is Verdict.NOT_MEASURED
+    assert ctx.to_dict()["quality"]["warnings"] == []
+    assert ctx.findings == ()
+    # An advisory failure never upgrades not_measured to pass: one-level dither is still
+    # flat for blur, while a very low noise limit makes the noise check fail.
+    dither = (128 + (np.indices((300, 400)).sum(axis=0) % 2)).astype(np.uint8)
+    cfg = aik.AnalysisConfig(quality=aik.QualityThresholds(max_noise_sigma=0.01))
+    ctx = aik.analyze(dither, cfg)
+    q = ctx.to_dict()["quality"]
+    assert q["blur"]["verdict"] == "not_measured"
+    assert q["warnings"] == ["noise"]
+    assert q["verdict"] == "not_measured"
+    assert ctx.verdict is Verdict.NOT_MEASURED
+
+
+def test_quality_only_verdict_fails_exactly_when_an_error_finding_is_present() -> None:
+    # Without markers or a chart every ERROR finding is a failed quality check.
+    blurred = cv2.GaussianBlur(detailed_bgr(11), (0, 0), 3.0)
+    for img in (detailed_bgr(11), _noisy(detailed_bgr(11)), blurred, _noisy(blurred, 2.0)):
+        ctx = aik.analyze(img)
+        has_error = any(f.severity.value == "error" for f in ctx.findings)
+        assert (ctx.verdict is Verdict.FAIL) == has_error, ctx.summary()
+
+
 def test_dark_image_is_underexposed() -> None:
     ctx = aik.analyze((detailed_bgr(3) * 0.15).astype(np.uint8))
     assert "quality.underexposed" in _codes(ctx)
@@ -86,6 +160,9 @@ def test_full_scene_markers_chart_regions_white() -> None:
     assert d["color"]["calibration"]["verdict"] == "pass"
     # the camera cast fails the raw white check; the chart-corrected region is near the truth
     assert d["color"]["white_reference"]["verdict"] == "fail"
+    # ... but a white-reference failure is a WARNING finding, so it is advisory (D-036)
+    assert d["color"]["warnings"] == ["white_reference"]
+    assert d["color"]["verdict"] == "pass"
     region = d["color"]["regions"]["patch_white"]
     assert region["chart_corrected"] is True
     assert float(aik.delta_e_2000(region["mean_lab"], p.lab)) < 1.5

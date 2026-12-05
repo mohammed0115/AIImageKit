@@ -12,7 +12,17 @@ from .exceptions import (
     UnsupportedFormatError,
 )
 from .limits import DEFAULT_FORMATS, LoadLimits
-from .types import BGRImage, GrayImage, Measurement, RGBImage, Verdict, as_bgr, to_gray, worst
+from .types import (
+    BGRImage,
+    GrayImage,
+    Measurement,
+    RGBImage,
+    Verdict,
+    advisory,
+    as_bgr,
+    to_gray,
+    worst,
+)
 
 __all__ = [
     "DEFAULT_FORMATS",
@@ -31,6 +41,7 @@ __all__ = [
     "ResourceLimitError",
     "UnsupportedFormatError",
     "Verdict",
+    "advisory",
     "as_bgr",
     "to_gray",
     "worst",

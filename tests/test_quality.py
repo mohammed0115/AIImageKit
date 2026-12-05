@@ -234,6 +234,16 @@ def test_noise_verdict() -> None:
     assert assess_quality(clean).noise.verdict is Verdict.PASS
 
 
+def test_noise_is_advisory_in_the_quality_verdict() -> None:
+    noisy = np.clip(detailed_bgr(6) + np.random.default_rng(0).normal(0, 12, (512, 512, 3)), 0, 255)
+    rep = assess_quality(noisy.astype(np.uint8))
+    assert rep.noise.verdict is Verdict.FAIL
+    assert rep.failing() == ["noise"]
+    assert rep.warnings() == ["noise"]
+    assert rep.verdict is Verdict.PASS
+    assert rep.to_dict()["warnings"] == ["noise"]
+
+
 # ---------- whole report ----------
 
 

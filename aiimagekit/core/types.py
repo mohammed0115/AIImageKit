@@ -38,6 +38,16 @@ def worst(*verdicts: Verdict) -> Verdict:
     return Verdict.PASS
 
 
+def advisory(verdict: Verdict) -> Verdict:
+    """What an advisory check contributes to a combined verdict.
+
+    Advisory checks report a failure as a WARNING finding, so their FAIL does not make a
+    section or the overall verdict fail (it counts as PASS there; the check's own verdict still
+    says ``fail``). NOT_MEASURED is kept: a check that could not be judged is never a pass.
+    """
+    return Verdict.PASS if verdict is Verdict.FAIL else verdict
+
+
 @dataclass(frozen=True)
 class Measurement:
     """A number, the limit it was judged against, and the verdict.

@@ -4,6 +4,13 @@ Versioning (semantic): ``SCHEMA_VERSION`` MAJOR changes when a field is removed,
 changes meaning; MINOR when fields are added. Consumers should check the major version and
 ignore unknown fields. Numbers are plain floats, verdicts are the strings "pass", "fail",
 "not_measured"; finding codes are stable identifiers (see ``FINDING_CODES``).
+
+Verdict rule (D-036): a check's own verdict says whether its measurements met their limits.
+Section verdicts (``quality``, ``geometry``, ``color``) and the top-level verdict are the worst
+over the checks that ran, except that an *advisory* check, one whose failure is reported as a
+WARNING finding (noise, white reference, chart-free white balance), does not make them
+``fail``; it is listed in the section's ``warnings`` instead. ``not_measured`` always
+propagates. So a top-level ``fail`` always comes with at least one ERROR finding.
 """
 
 from __future__ import annotations
@@ -16,7 +23,7 @@ from typing import Any
 from ..core.types import Verdict
 
 SCHEMA_ID = "aiimagekit.visual_context"
-SCHEMA_VERSION = "1.2.0"
+SCHEMA_VERSION = "1.3.0"
 
 
 class Severity(StrEnum):
@@ -103,6 +110,8 @@ class VisualContext:
 
 
 _VERDICTS = ["pass", "fail", "not_measured"]
+#: A list of check names (``failing``, ``warnings``).
+_NAMES: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
 
 #: JSON Schema (draft 2020-12) of ``VisualContext.to_dict()``, top level and stable parts.
 JSON_SCHEMA: dict[str, Any] = {
@@ -129,12 +138,17 @@ JSON_SCHEMA: dict[str, Any] = {
         "quality": {
             "type": "object",
             "required": ["verdict", "blur", "exposure", "glare", "noise"],
+            "properties": {
+                "failing": _NAMES,
+                "warnings": _NAMES,
+            },
         },
         "geometry": {"type": "object", "required": ["verdict", "markers", "plane_pose", "quad"]},
         "color": {
             "type": "object",
             "required": ["verdict", "calibration", "white_reference", "regions"],
             "properties": {
+                "warnings": _NAMES,
                 "accuracy": {"enum": ["chart", "relative", "uncorrected"]},
                 "white_balance": {
                     "type": ["object", "null"],

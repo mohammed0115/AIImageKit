@@ -92,7 +92,7 @@ Check the install:
 ```python
 import aiimagekit as aik
 
-print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.2.0
+print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.3.0
 ```
 
 ## 3. Quick start
@@ -111,7 +111,7 @@ cv2.imwrite("quick.jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 95])
 
 ctx = aik.analyze("quick.jpg")  # a path, bytes, a binary stream or a uint8 BGR array
 
-print(ctx.verdict)  # Verdict.PASS / FAIL / NOT_MEASURED (the worst of all checks run)
+print(ctx.verdict)  # Verdict.PASS / FAIL / NOT_MEASURED (fail only on an error finding)
 print(ctx.summary())  # one English line for logs: "Verdict pass: no problems found."
 
 for f in ctx.findings:  # what is wrong, with stable codes
@@ -128,11 +128,11 @@ What you get back:
 
 | Part | Meaning |
 |---|---|
-| `ctx.verdict` | `pass`, `fail` or `not_measured`: the worst verdict of every check that ran (`fail` beats `not_measured` beats `pass`) |
+| `ctx.verdict` | `pass`, `fail` or `not_measured`: the worst verdict of the checks that ran (`fail` beats `not_measured` beats `pass`), where an advisory check (one whose failure is a `warning` finding: noise, white reference, chart-free white balance) never makes it `fail`. So `fail` implies at least one `error` finding; `pass` can still carry `warning` findings |
 | `ctx.findings` | tuple of `Finding(code, severity, message)`; codes are stable, messages are English diagnostics (not UI text) |
-| `d["quality"]` | `blur`, `exposure`, `glare`, `noise`, each with its own `verdict` and measurements `{name, value, limit, comparison, unit, verdict}`; `failing` lists checks that did not pass |
+| `d["quality"]` | `blur`, `exposure`, `glare`, `noise`, each with its own `verdict` and measurements `{name, value, limit, comparison, unit, verdict}`; `failing` lists every check that did not pass, `warnings` the advisory ones among them (they do not fail `quality.verdict`) |
 | `d["geometry"]` | markers, plane pose and quad, when requested |
-| `d["color"]` | white reference, white balance, chart calibration and region colours, when requested; `accuracy` says `chart`, `relative` or `uncorrected` |
+| `d["color"]` | white reference, white balance, chart calibration and region colours, when requested; `accuracy` says `chart`, `relative` or `uncorrected`; `warnings` lists `white_reference` / `white_balance` when their own verdict is `fail` (advisory) |
 | `d["image"]` | size and a record of loading (format, orientation, ICC, frames, metadata presence, warnings) |
 
 Do not decide on `ctx.verdict` alone; read [section 5](#5-deciding-accept-or-retake).
@@ -305,7 +305,7 @@ import aiimagekit as aik
 
 for name in ["scene.jpg", "blurred.jpg", "dark.jpg", "glare.jpg", "noisy.png"]:
     q = aik.assess_quality(cv2.imread(name))
-    print(f"{name:12} {q.verdict.value:5} failing={q.failing()}")
+    print(f"{name:12} {q.verdict.value:5} failing={q.failing()} warnings={q.warnings()}")
     print(
         f"  blur score {q.blur.score.value:.2f} (limit {q.blur.score.limit}),"
         f" mean luma {q.exposure.mean_luma:.0f} status {q.exposure.status.value},"
@@ -640,7 +640,7 @@ above 3 or the maximum above 6 (`CalibrationThresholds`). Low-level functions:
 ### 4.5 The VisualContext and its JSON schema
 
 `ctx.to_dict()` is the stable contract (schema id `aiimagekit.visual_context`, version
-`1.2.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
+`1.3.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
 JSON (sorted keys).
 
 ```python
@@ -741,9 +741,16 @@ acceptable and unacceptable, look at the measured values (`quality.blur.score.va
 
 Rules of thumb:
 
-1. **Decide from finding codes and per-check verdicts, not from `verdict` alone.** The top
-   verdict is the worst of everything that ran, including `warning`-level and diagnostic
-   checks. One noisy-but-usable photo makes it `fail`; your application may accept it.
+1. **The top `verdict` follows the finding severities.** It is `fail` only when an
+   `error` finding is present (blurred, under- or overexposed, glare, chart calibration
+   failed). Some `error` findings come with `not_measured` instead (missing markers, a chart
+   that could not be measured): the library could not judge, which is not a pass. Checks
+   whose failure is a `warning` finding are *advisory*: noise, the white reference and
+   chart-free white balance keep their own `fail` verdict and are listed in
+   `quality.warnings` / `color.warnings`, but they do not make the section or top verdict
+   `fail`. A noisy-but-sharp photo is therefore `pass` with a `quality.noise` warning
+   ("pass with warnings"). Still decide from finding codes and the per-check verdicts you
+   require: your application may treat a warning as a retake.
 2. **`not_measured` is not a pass.** It means the library could not judge: a flat image has
    no blur score, a marker layout found too few markers, a white balance estimate was
    withheld. A flat grey image returns `not_measured` with *no findings at all*, so "no
@@ -786,8 +793,21 @@ flat = np.full((300, 400, 3), 128, np.uint8)  # featureless: nothing to judge
 print("flat", aik.analyze(flat).verdict.value, decide(aik.analyze(flat)))
 ```
 
-Here `noisy.png` has top-level verdict `fail` (noise) but is accepted with a warning, and
-the flat image is sent to review instead of being accepted.
+Here `noisy.png` has top-level verdict `pass` with a `quality.noise` warning (its
+`quality.noise.verdict` is `fail`, `quality.warnings` is `["noise"]`) and is accepted with
+that warning, and the flat image (`not_measured`, no findings) is sent to review instead of
+being accepted. To make noise a retake reason for your application, add `quality.noise` to
+`RETAKE`.
+
+| Case | `quality.failing` | `quality.warnings` | Findings | Top `verdict` |
+|---|---|---|---|---|
+| sharp, noisy | `["noise"]` | `["noise"]` | `quality.noise` warning | `pass` |
+| blurred | `["blur"]` | `[]` | `quality.blur` error | `fail` |
+| blurred and noisy | `["blur", "noise"]` | `["noise"]` | `quality.blur` error, `quality.noise` warning | `fail` |
+| flat (featureless) | `["blur"]` | `[]` | none | `not_measured` |
+
+An advisory failure never turns `not_measured` into `pass`: a flat image that also fails
+the noise limit is still `not_measured`.
 
 ### Finding codes
 

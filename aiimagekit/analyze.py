@@ -38,7 +38,7 @@ from .color.white_balance import (
 )
 from .context.schema import Finding, Severity, VisualContext
 from .core.limits import LoadLimits
-from .core.types import Verdict, as_bgr, worst
+from .core.types import Verdict, advisory, as_bgr, worst
 from .exposure_names import EXPOSURE_FINDINGS
 from .geometry.homography import apply_homography, local_scale
 from .geometry.markers import MarkerLayout, PlanePose, detect_markers, estimate_plane_pose
@@ -150,7 +150,9 @@ def _white_balance_section(
     bgr: npt.NDArray[np.uint8], ws: WhiteBalanceSettings
 ) -> tuple[WhiteBalanceResult, dict[str, Any], Verdict, list[Finding]]:
     """Run white balance for the context. Not applied (scene does not fit, reference clipped)
-    is NOT_MEASURED here: the image is not at fault, the light just could not be measured."""
+    is NOT_MEASURED here: the image is not at fault, the light just could not be measured.
+    The returned verdict is the section's contribution to the colour verdict: white balance
+    is advisory (its problems are WARNING findings), so its own FAIL counts as PASS there."""
     wb = white_balance(
         bgr,
         reference_region=ws.reference_region,
@@ -161,7 +163,7 @@ def _white_balance_section(
         illuminant_thresholds=ws.illuminant_thresholds,
     )
     d = wb.to_dict()
-    verdict = wb.verdict if wb.applied else Verdict.NOT_MEASURED
+    verdict = advisory(wb.verdict) if wb.applied else Verdict.NOT_MEASURED
     findings: list[Finding] = []
     if ws.compare_methods:
         ests = estimate_all(bgr, None, ws.params, ws.illuminant_thresholds)
@@ -336,7 +338,7 @@ def analyze(
     if cfg.white_reference is not None:
         wr = check_white_reference(bgr, cfg.white_reference, cfg.white_thresholds)
         white_dict = wr.to_dict()
-        color_verdicts.append(wr.verdict)
+        color_verdicts.append(advisory(wr.verdict))  # failure is a WARNING finding
         if wr.verdict is Verdict.FAIL:
             findings.append(
                 Finding(
@@ -367,8 +369,14 @@ def analyze(
         rd["chart_corrected"] = accuracy == "chart"
         rd["white_balanced"] = accuracy == "relative"
         regions[name] = rd
+    color_warnings = [
+        name
+        for name, sec in (("white_reference", white_dict), ("white_balance", wb_dict))
+        if sec is not None and sec["verdict"] == Verdict.FAIL.value
+    ]
     color = {
         "verdict": worst(*color_verdicts).value if color_verdicts else Verdict.NOT_MEASURED.value,
+        "warnings": color_warnings,
         "calibration": calib_dict,
         "white_reference": white_dict,
         "white_balance": wb_dict,
@@ -376,6 +384,8 @@ def analyze(
         "regions": regions,
     }
 
+    # Section verdicts already leave out advisory failures (D-036), so the overall verdict
+    # fails only on a check whose failure is an ERROR finding.
     overall = worst(q.verdict, *geo_verdicts, *color_verdicts)
     return VisualContext(
         library_version=__version__,

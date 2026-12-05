@@ -39,6 +39,14 @@ L4. **Noise** estimates include texture energy that survives the Immerkaer opera
 textures sigma is overestimated (edge exclusion removes only the strongest 10 % gradients).
 Measured noise is per 8-bit grey level on a full-resolution centre crop (default 1024 px).
 
+L4b. **Advisory checks do not fail the verdict (D-036).** Noise, the white reference and
+chart-free white balance report a failure as a `warning` finding; their own verdict says
+`fail`, but section and top-level verdicts ignore it (they are listed in `quality.warnings` /
+`color.warnings`). A very noisy photo is therefore `pass` unless blur, exposure or glare fail,
+and noise can also hide blur (L1): check `quality.warnings` and `noise.sigma` when noise
+matters for your use, or treat `quality.noise` as a retake reason in your application.
+Before schema 1.3.0 any check that did not pass made the verdict `fail`.
+
 L5. **Geometry has no lens-distortion model.** Wide-angle phone lenses bend straight lines;
 homographies then fit with larger residuals and rectified images are slightly curved. A
 `reprojection_rms_px` above ~1 px is a sign of this (or of bad detections).

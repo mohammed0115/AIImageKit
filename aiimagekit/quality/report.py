@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ..core.exceptions import InvalidParameterError
-from ..core.types import Verdict, as_bgr, to_gray, worst
+from ..core.types import Verdict, advisory, as_bgr, to_gray, worst
 from ._common import centre_crop, downscale
 from .blur import DEFAULT_REBLUR_SIGMA, BlurReport, assess_blur
 from .exposure import ExposureReport, ExposureThresholds, assess_exposure
@@ -34,6 +34,11 @@ class QualityThresholds:
             raise InvalidParameterError("analysis_side and noise_crop must be >= 64")
 
 
+#: Quality checks whose failure is a WARNING finding in ``analyze``: they do not make the
+#: quality or overall verdict fail (D-036). The others (blur, exposure, glare) are blocking.
+ADVISORY_CHECKS: tuple[str, ...] = ("noise",)
+
+
 @dataclass(frozen=True)
 class QualityReport:
     blur: BlurReport
@@ -42,28 +47,32 @@ class QualityReport:
     noise: NoiseReport
     analysis_scale: float
 
-    @property
-    def verdict(self) -> Verdict:
-        return worst(
-            self.blur.verdict, self.exposure.verdict, self.glare.verdict, self.noise.verdict
-        )
-
-    def failing(self) -> list[str]:
-        out = []
-        for name, v in (
+    def _checks(self) -> tuple[tuple[str, Verdict], ...]:
+        return (
             ("blur", self.blur.verdict),
             ("exposure", self.exposure.verdict),
             ("glare", self.glare.verdict),
             ("noise", self.noise.verdict),
-        ):
-            if v is not Verdict.PASS:
-                out.append(name)
-        return out
+        )
+
+    @property
+    def verdict(self) -> Verdict:
+        """Worst of the blocking checks; an advisory check (noise) adds at most NOT_MEASURED."""
+        return worst(*(advisory(v) if n in ADVISORY_CHECKS else v for n, v in self._checks()))
+
+    def failing(self) -> list[str]:
+        """Every check whose own verdict is not PASS, blocking and advisory alike."""
+        return [n for n, v in self._checks() if v is not Verdict.PASS]
+
+    def warnings(self) -> list[str]:
+        """Advisory checks that failed: reported, but they do not fail the verdict."""
+        return [n for n, v in self._checks() if n in ADVISORY_CHECKS and v is Verdict.FAIL]
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "verdict": self.verdict.value,
             "failing": self.failing(),
+            "warnings": self.warnings(),
             "analysis_scale": round(self.analysis_scale, 6),
             "blur": self.blur.to_dict(),
             "exposure": self.exposure.to_dict(),

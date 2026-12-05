@@ -131,10 +131,14 @@ def test_method_disagreement_makes_the_estimate_not_measured() -> None:
     assert d["white_balance"]["method_spread_deg"] > 10
     assert any("disagree" in f.message for f in ctx.findings)
     # Here the wrong grey-world gains also push the white patch into clipping, so the
-    # re-estimate after correction is off too: the section fails, not just not_measured.
+    # re-estimate after correction is off too: the white balance itself fails. It is advisory
+    # (WARNING findings, D-036), so the colour section is not_measured, not fail.
     resid = {m["name"]: m for m in d["white_balance"]["measurements"]}
     assert resid["white_balance.residual_angle_deg"]["verdict"] == "fail"
-    assert d["verdict"] == "fail"
+    assert d["white_balance"]["verdict"] == "fail"
+    assert d["warnings"] == ["white_balance"]
+    assert d["verdict"] == "not_measured"
+    assert ctx.verdict is Verdict.NOT_MEASURED
     # The same scene with every method agreeing is not flagged.
     ok = aik.analyze(to_image(symmetric_scene() * WARM), aik.AnalysisConfig(white_balance=ws))
     assert ok.to_dict()["color"]["verdict"] == "pass"
