@@ -1,0 +1,290 @@
+{
+ "accessed": "2026-12-04",
+ "source": "https://dblp.org/search/publ/api",
+ "rows": [
+  {
+   "key": "LOWE04",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "ORB",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "RANSAC",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "ZHANG00",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "ARUCO",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "CANNY",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "OTSU",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "PERTUZ",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "CRETE",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "IMMERKAER",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "BRISQUE",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "NIQE",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "SSIM",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "LPIPS",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "CIEDE2000",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "GIJSENIJ",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "FINLAYSON15",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "HASLER",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "HARALICK",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "LBP",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "GABOR",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "DTD",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "MINC",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "TESS",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "CRNN",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "CRAFT",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "PPOCR",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "TROCR",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "DONUT",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "LAYOUTLMV3",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "PUBLAYNET",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "DOCLAYNET",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "YOLO",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "MASKRCNN",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "DETR",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "RTDETR",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "SAM",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "SAM2",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "CLIP",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "DINO",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "DINOV2",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "SIGLIP",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "FAISS",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "HNSW",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "COCO",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "IMAGENET",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "IMAGENETC",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "NORTHCUTT",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "DATASHEETS",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "MODELCARDS",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "GRESHAKE",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "NIMA",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "MUSIQ",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "KONIQ",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "LAYOUTPARSER",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "ALBUMENTATIONS",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "SKIMAGE",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "NUMPY",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "SCIPY",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "PYTORCH",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "KHATT",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "SHITOMASI",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "TROJAN",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "QARI",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "PECH",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "BUCHSBAUM",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "IFNENIT",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "ZAUNER",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "VIPS",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "RAMANATH",
+   "status": "NETWORK_ERROR"
+  },
+  {
+   "key": "BURNS",
+   "status": "NETWORK_ERROR"
+  }
+ ]
+}

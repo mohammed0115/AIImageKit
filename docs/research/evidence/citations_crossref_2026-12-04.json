@@ -1,0 +1,686 @@
+{
+ "accessed": "2026-12-04",
+ "source": "https://api.crossref.org/works",
+ "rows": [
+  {
+   "key": "LOWE04",
+   "status": "CONFIRMED",
+   "title": "Distinctive Image Features from Scale-Invariant Keypoints",
+   "authors": "David G. Lowe",
+   "venue": "International Journal of Computer Vision",
+   "year": "2004",
+   "doi": "10.1023/b:visi.0000029664.99615.94",
+   "url": null
+  },
+  {
+   "key": "ORB",
+   "status": "CONFIRMED",
+   "title": "ORB: An efficient alternative to SIFT or SURF",
+   "authors": "Ethan Rublee et al.",
+   "venue": "2011 International Conference on Computer Vision",
+   "year": "2011",
+   "doi": "10.1109/iccv.2011.6126544",
+   "url": null
+  },
+  {
+   "key": "RANSAC",
+   "status": "CONFIRMED",
+   "title": "Random sample consensus",
+   "authors": "Martin A. Fischler & Robert C. Bolles",
+   "venue": "Communications of the ACM",
+   "year": "1981",
+   "doi": "10.1145/358669.358692",
+   "url": null
+  },
+  {
+   "key": "ZHANG00",
+   "status": "CONFIRMED",
+   "title": "A flexible new technique for camera calibration",
+   "authors": "Z. Zhang",
+   "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+   "year": "2000",
+   "doi": "10.1109/34.888718",
+   "url": null
+  },
+  {
+   "key": "ARUCO",
+   "status": "CONFIRMED",
+   "title": "Automatic generation and detection of highly reliable fiducial markers under occlusion",
+   "authors": "S. Garrido-Jurado et al.",
+   "venue": "Pattern Recognition",
+   "year": "2014",
+   "doi": "10.1016/j.patcog.2014.01.005",
+   "url": null
+  },
+  {
+   "key": "CANNY",
+   "status": "CONFIRMED",
+   "title": "A Computational Approach to Edge Detection",
+   "authors": "John Canny",
+   "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+   "year": "1986",
+   "doi": "10.1109/tpami.1986.4767851",
+   "url": null
+  },
+  {
+   "key": "OTSU",
+   "status": "CONFIRMED",
+   "title": "A Threshold Selection Method from Gray-Level Histograms",
+   "authors": "Nobuyuki Otsu",
+   "venue": "IEEE Transactions on Systems, Man, and Cybernetics",
+   "year": "1979",
+   "doi": "10.1109/tsmc.1979.4310076",
+   "url": null
+  },
+  {
+   "key": "PERTUZ",
+   "status": "CONFIRMED",
+   "title": "Analysis of focus measure operators for shape-from-focus",
+   "authors": "Said Pertuz et al.",
+   "venue": "Pattern Recognition",
+   "year": "2013",
+   "doi": "10.1016/j.patcog.2012.11.011",
+   "url": null
+  },
+  {
+   "key": "CRETE",
+   "status": "CONFIRMED",
+   "title": "The blur effect: perception and estimation with a new no-reference perceptual blur metric",
+   "authors": "Frederique Crete et al.",
+   "venue": "SPIE Proceedings",
+   "year": "2007",
+   "doi": "10.1117/12.702790",
+   "url": null
+  },
+  {
+   "key": "IMMERKAER",
+   "status": "CONFIRMED",
+   "title": "Fast Noise Variance Estimation",
+   "authors": "John Immerkær",
+   "venue": "Computer Vision and Image Understanding",
+   "year": "1996",
+   "doi": "10.1006/cviu.1996.0060",
+   "url": null
+  },
+  {
+   "key": "BRISQUE",
+   "status": "CONFIRMED",
+   "title": "No-Reference Image Quality Assessment in the Spatial Domain",
+   "authors": "A. Mittal et al.",
+   "venue": "IEEE Transactions on Image Processing",
+   "year": "2012",
+   "doi": "10.1109/tip.2012.2214050",
+   "url": null
+  },
+  {
+   "key": "NIQE",
+   "status": "CONFIRMED",
+   "title": "Making a “Completely Blind” Image Quality Analyzer",
+   "authors": "A. Mittal et al.",
+   "venue": "IEEE Signal Processing Letters",
+   "year": "2013",
+   "doi": "10.1109/lsp.2012.2227726",
+   "url": null
+  },
+  {
+   "key": "SSIM",
+   "status": "CONFIRMED",
+   "title": "Image quality assessment: from error visibility to structural similarity",
+   "authors": "Zhou Wang et al.",
+   "venue": "IEEE Transactions on Image Processing",
+   "year": "2004",
+   "doi": "10.1109/tip.2003.819861",
+   "url": null
+  },
+  {
+   "key": "LPIPS",
+   "status": "CONFIRMED",
+   "title": "The Unreasonable Effectiveness of Deep Features as a Perceptual Metric",
+   "authors": "Richard Zhang et al.",
+   "venue": "2018 IEEE/CVF Conference on Computer Vision and Pattern Recognition",
+   "year": "2018",
+   "doi": "10.1109/cvpr.2018.00068",
+   "url": null
+  },
+  {
+   "key": "CIEDE2000",
+   "status": "YEAR_DIFFERS",
+   "title": "The CIEDE2000 color-difference formula: Implementation notes, supplementary test data, and mathematical observations",
+   "authors": "Gaurav Sharma et al.",
+   "venue": "Color Research &amp; Application",
+   "year": "2004",
+   "doi": "10.1002/col.20070",
+   "url": null
+  },
+  {
+   "key": "GIJSENIJ",
+   "status": "CONFIRMED",
+   "title": "Computational Color Constancy: Survey and Experiments",
+   "authors": "A. Gijsenij et al.",
+   "venue": "IEEE Transactions on Image Processing",
+   "year": "2011",
+   "doi": "10.1109/tip.2011.2118224",
+   "url": null
+  },
+  {
+   "key": "FINLAYSON15",
+   "status": "CONFIRMED",
+   "title": "Color Correction Using Root-Polynomial Regression",
+   "authors": "Graham D. Finlayson et al.",
+   "venue": "IEEE Transactions on Image Processing",
+   "year": "2015",
+   "doi": "10.1109/tip.2015.2405336",
+   "url": null
+  },
+  {
+   "key": "HASLER",
+   "status": "CONFIRMED",
+   "title": "Measuring colorfulness in natural images",
+   "authors": "David Hasler & Sabine E. Suesstrunk",
+   "venue": "SPIE Proceedings",
+   "year": "2003",
+   "doi": "10.1117/12.477378",
+   "url": null
+  },
+  {
+   "key": "HARALICK",
+   "status": "CONFIRMED",
+   "title": "Textural Features for Image Classification",
+   "authors": "Robert M. Haralick et al.",
+   "venue": "IEEE Transactions on Systems, Man, and Cybernetics",
+   "year": "1973",
+   "doi": "10.1109/tsmc.1973.4309314",
+   "url": null
+  },
+  {
+   "key": "LBP",
+   "status": "CONFIRMED",
+   "title": "Multiresolution gray-scale and rotation invariant texture classification with local binary patterns",
+   "authors": "T. Ojala et al.",
+   "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+   "year": "2002",
+   "doi": "10.1109/tpami.2002.1017623",
+   "url": null
+  },
+  {
+   "key": "GABOR",
+   "status": "CONFIRMED",
+   "title": "Texture features for browsing and retrieval of image data",
+   "authors": "B.S. Manjunath & W.Y. Ma",
+   "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+   "year": "1996",
+   "doi": "10.1109/34.531803",
+   "url": null
+  },
+  {
+   "key": "DTD",
+   "status": "CONFIRMED",
+   "title": "Describing Textures in the Wild",
+   "authors": "Mircea Cimpoi et al.",
+   "venue": "2014 IEEE Conference on Computer Vision and Pattern Recognition",
+   "year": "2014",
+   "doi": "10.1109/cvpr.2014.461",
+   "url": null
+  },
+  {
+   "key": "MINC",
+   "status": "CONFIRMED",
+   "title": "Material recognition in the wild with the Materials in Context Database",
+   "authors": "Sean Bell et al.",
+   "venue": "2015 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)",
+   "year": "2015",
+   "doi": "10.1109/cvpr.2015.7298970",
+   "url": null
+  },
+  {
+   "key": "TESS",
+   "status": "CONFIRMED",
+   "title": "An Overview of the Tesseract OCR Engine",
+   "authors": "R. Smith",
+   "venue": "Ninth International Conference on Document Analysis and Recognition (ICDAR 2007) Vol 2",
+   "year": "2007",
+   "doi": "10.1109/icdar.2007.4376991",
+   "url": null
+  },
+  {
+   "key": "CRNN",
+   "status": "CONFIRMED",
+   "title": "An End-to-End Trainable Neural Network for Image-Based Sequence Recognition and Its Application to Scene Text Recognition",
+   "authors": "Baoguang Shi et al.",
+   "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+   "year": "2017",
+   "doi": "10.1109/tpami.2016.2646371",
+   "url": null
+  },
+  {
+   "key": "CRAFT",
+   "status": "CONFIRMED",
+   "title": "Character Region Awareness for Text Detection",
+   "authors": "Youngmin Baek et al.",
+   "venue": "2019 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)",
+   "year": "2019",
+   "doi": "10.1109/cvpr.2019.00959",
+   "url": null
+  },
+  {
+   "key": "PPOCR",
+   "status": "NOT_FOUND",
+   "query": "PP-OCR: A Practical Ultra Lightweight OCR System"
+  },
+  {
+   "key": "TROCR",
+   "status": "CONFIRMED",
+   "title": "TrOCR: Transformer-Based Optical Character Recognition with Pre-trained Models",
+   "authors": "Minghao Li et al.",
+   "venue": "Proceedings of the AAAI Conference on Artificial Intelligence",
+   "year": "2023",
+   "doi": "10.1609/aaai.v37i11.26538",
+   "url": null
+  },
+  {
+   "key": "DONUT",
+   "status": "YEAR_DIFFERS",
+   "title": "On Text Localization in End-to-End OCR-Free Document Understanding Transformer Without Text Localization Supervision",
+   "authors": "Geewook Kim et al.",
+   "venue": "Lecture Notes in Computer Science",
+   "year": "2023",
+   "doi": "10.1007/978-3-031-41498-5_16",
+   "url": null
+  },
+  {
+   "key": "LAYOUTLMV3",
+   "status": "CONFIRMED",
+   "title": "LayoutLMv3: Pre-training for Document AI with Unified Text and Image Masking",
+   "authors": "Yupan Huang et al.",
+   "venue": "Proceedings of the 30th ACM International Conference on Multimedia",
+   "year": "2022",
+   "doi": "10.1145/3503161.3548112",
+   "url": null
+  },
+  {
+   "key": "PUBLAYNET",
+   "status": "CONFIRMED",
+   "title": "PubLayNet: Largest Dataset Ever for Document Layout Analysis",
+   "authors": "Xu Zhong et al.",
+   "venue": "2019 International Conference on Document Analysis and Recognition (ICDAR)",
+   "year": "2019",
+   "doi": "10.1109/icdar.2019.00166",
+   "url": null
+  },
+  {
+   "key": "DOCLAYNET",
+   "status": "CONFIRMED",
+   "title": "DocLayNet: A Large Human-Annotated Dataset for Document-Layout Segmentation",
+   "authors": "Birgit Pfitzmann et al.",
+   "venue": "Proceedings of the 28th ACM SIGKDD Conference on Knowledge Discovery and Data Mining",
+   "year": "2022",
+   "doi": "10.1145/3534678.3539043",
+   "url": null
+  },
+  {
+   "key": "YOLO",
+   "status": "CONFIRMED",
+   "title": "You Only Look Once: Unified, Real-Time Object Detection",
+   "authors": "Joseph Redmon et al.",
+   "venue": "2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)",
+   "year": "2016",
+   "doi": "10.1109/cvpr.2016.91",
+   "url": null
+  },
+  {
+   "key": "MASKRCNN",
+   "status": "CONFIRMED",
+   "title": "Mask R-CNN",
+   "authors": "Kaiming He et al.",
+   "venue": "2017 IEEE International Conference on Computer Vision (ICCV)",
+   "year": "2017",
+   "doi": "10.1109/iccv.2017.322",
+   "url": null
+  },
+  {
+   "key": "DETR",
+   "status": "YEAR_DIFFERS",
+   "title": "L-DETR: A Light-Weight Detector for End-to-End Object Detection With Transformers",
+   "authors": "Tianyang Li et al.",
+   "venue": "IEEE Access",
+   "year": "2022",
+   "doi": "10.1109/access.2022.3208889",
+   "url": null
+  },
+  {
+   "key": "RTDETR",
+   "status": "CONFIRMED",
+   "title": "DETRs Beat YOLOs on Real-time Object Detection",
+   "authors": "Yian Zhao et al.",
+   "venue": "2024 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)",
+   "year": "2024",
+   "doi": "10.1109/cvpr52733.2024.01605",
+   "url": null
+  },
+  {
+   "key": "SAM",
+   "status": "CONFIRMED",
+   "title": "Segment Anything",
+   "authors": "Alexander Kirillov et al.",
+   "venue": "2023 IEEE/CVF International Conference on Computer Vision (ICCV)",
+   "year": "2023",
+   "doi": "10.1109/iccv51070.2023.00371",
+   "url": null
+  },
+  {
+   "key": "SAM2",
+   "status": "NOT_FOUND",
+   "query": "SAM 2: Segment Anything in Images and Videos"
+  },
+  {
+   "key": "CLIP",
+   "status": "YEAR_DIFFERS",
+   "title": "Understanding Surgical Triplet Videos Through Transferable Visual Models from Natural Language Supervision",
+   "authors": "Yunhao Li et al.",
+   "venue": "Lecture Notes in Computer Science",
+   "year": "2026",
+   "doi": "10.1007/978-981-95-5764-6_38",
+   "url": null
+  },
+  {
+   "key": "DINO",
+   "status": "CONFIRMED",
+   "title": "Emerging Properties in Self-Supervised Vision Transformers",
+   "authors": "Mathilde Caron et al.",
+   "venue": "2021 IEEE/CVF International Conference on Computer Vision (ICCV)",
+   "year": "2021",
+   "doi": "10.1109/iccv48922.2021.00951",
+   "url": null
+  },
+  {
+   "key": "DINOV2",
+   "status": "NOT_FOUND",
+   "query": "DINOv2: Learning Robust Visual Features without Supervision"
+  },
+  {
+   "key": "SIGLIP",
+   "status": "CONFIRMED",
+   "title": "Sigmoid Loss for Language Image Pre-Training",
+   "authors": "Xiaohua Zhai et al.",
+   "venue": "2023 IEEE/CVF International Conference on Computer Vision (ICCV)",
+   "year": "2023",
+   "doi": "10.1109/iccv51070.2023.01100",
+   "url": null
+  },
+  {
+   "key": "FAISS",
+   "status": "CONFIRMED",
+   "title": "Billion-Scale Similarity Search with GPUs",
+   "authors": "Jeff Johnson et al.",
+   "venue": "IEEE Transactions on Big Data",
+   "year": "2021",
+   "doi": "10.1109/tbdata.2019.2921572",
+   "url": null
+  },
+  {
+   "key": "HNSW",
+   "status": "CONFIRMED",
+   "title": "Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs",
+   "authors": "Yu A. Malkov & D. A. Yashunin",
+   "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+   "year": "2020",
+   "doi": "10.1109/tpami.2018.2889473",
+   "url": null
+  },
+  {
+   "key": "COCO",
+   "status": "CONFIRMED",
+   "title": "Microsoft COCO: Common Objects in Context",
+   "authors": "Tsung-Yi Lin et al.",
+   "venue": "Lecture Notes in Computer Science",
+   "year": "2014",
+   "doi": "10.1007/978-3-319-10602-1_48",
+   "url": null
+  },
+  {
+   "key": "IMAGENET",
+   "status": "CONFIRMED",
+   "title": "ImageNet: A large-scale hierarchical image database",
+   "authors": "Jia Deng et al.",
+   "venue": "2009 IEEE Conference on Computer Vision and Pattern Recognition",
+   "year": "2009",
+   "doi": "10.1109/cvpr.2009.5206848",
+   "url": null
+  },
+  {
+   "key": "IMAGENETC",
+   "status": "YEAR_DIFFERS",
+   "title": "Benchmarking the Robustness of Semantic Segmentation Models with Respect to Common Corruptions",
+   "authors": "Christoph Kamann & Carsten Rother",
+   "venue": "International Journal of Computer Vision",
+   "year": "2020",
+   "doi": "10.1007/s11263-020-01383-2",
+   "url": null
+  },
+  {
+   "key": "NORTHCUTT",
+   "status": "NOT_FOUND",
+   "query": "Pervasive Label Errors in Test Sets Destabilize Machine Learning Benchmarks"
+  },
+  {
+   "key": "DATASHEETS",
+   "status": "YEAR_DIFFERS",
+   "title": "“What data might be out of date? All of it!”: web archivist perspectives on datasheets for datasets",
+   "authors": "Emily Maemura",
+   "venue": "Journal of Documentation",
+   "year": "2026",
+   "doi": "10.1108/jd-05-2026-0270",
+   "url": null
+  },
+  {
+   "key": "MODELCARDS",
+   "status": "CONFIRMED",
+   "title": "Model Cards for Model Reporting",
+   "authors": "Margaret Mitchell et al.",
+   "venue": "Proceedings of the Conference on Fairness, Accountability, and Transparency",
+   "year": "2019",
+   "doi": "10.1145/3287560.3287596",
+   "url": null
+  },
+  {
+   "key": "GRESHAKE",
+   "status": "CONFIRMED",
+   "title": "Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection",
+   "authors": "Kai Greshake et al.",
+   "venue": "Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security",
+   "year": "2023",
+   "doi": "10.1145/3605764.3623985",
+   "url": null
+  },
+  {
+   "key": "NIMA",
+   "status": "CONFIRMED",
+   "title": "NIMA: Neural Image Assessment",
+   "authors": "Hossein Talebi & Peyman Milanfar",
+   "venue": "IEEE Transactions on Image Processing",
+   "year": "2018",
+   "doi": "10.1109/tip.2018.2831899",
+   "url": null
+  },
+  {
+   "key": "MUSIQ",
+   "status": "CONFIRMED",
+   "title": "MUSIQ: Multi-scale Image Quality Transformer",
+   "authors": "Junjie Ke et al.",
+   "venue": "2021 IEEE/CVF International Conference on Computer Vision (ICCV)",
+   "year": "2021",
+   "doi": "10.1109/iccv48922.2021.00510",
+   "url": null
+  },
+  {
+   "key": "KONIQ",
+   "status": "CONFIRMED",
+   "title": "KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment",
+   "authors": "Vlad Hosu et al.",
+   "venue": "IEEE Transactions on Image Processing",
+   "year": "2020",
+   "doi": "10.1109/tip.2020.2967829",
+   "url": null
+  },
+  {
+   "key": "LAYOUTPARSER",
+   "status": "CONFIRMED",
+   "title": "LayoutParser: A Unified Toolkit for Deep Learning Based Document Image Analysis",
+   "authors": "Zejiang Shen et al.",
+   "venue": "Lecture Notes in Computer Science",
+   "year": "2021",
+   "doi": "10.1007/978-3-030-86549-8_9",
+   "url": null
+  },
+  {
+   "key": "ALBUMENTATIONS",
+   "status": "CONFIRMED",
+   "title": "Albumentations: Fast and Flexible Image Augmentations",
+   "authors": "Alexander Buslaev et al.",
+   "venue": "Information",
+   "year": "2020",
+   "doi": "10.3390/info11020125",
+   "url": null
+  },
+  {
+   "key": "SKIMAGE",
+   "status": "CONFIRMED",
+   "title": "Peer Review #2 of \"scikit-image: image processing in Python (v0.1)\"",
+   "authors": "?",
+   "venue": "peer-review",
+   "year": "2014",
+   "doi": "10.7287/peerj.453v0.1/reviews/2",
+   "url": null
+  },
+  {
+   "key": "NUMPY",
+   "status": "CONFIRMED",
+   "title": "Faculty Opinions recommendation of Array programming with NumPy.",
+   "authors": "Lars Malmstroem",
+   "venue": "Faculty Opinions – Post-Publication Peer Review of the Biomedical Literature",
+   "year": "2020",
+   "doi": "10.3410/f.738677898.793581450",
+   "url": null
+  },
+  {
+   "key": "SCIPY",
+   "status": "YEAR_DIFFERS",
+   "title": "Review of \"SciPy 1.0: fundamental algorithms for scientific computing in Python\"",
+   "authors": "Ajit Singh",
+   "venue": "peer-review",
+   "year": "2021",
+   "doi": "10.14293/s2199-1006.1.sor-life.a7056644.v1.rysreg",
+   "url": null
+  },
+  {
+   "key": "PYTORCH",
+   "status": "NOT_FOUND",
+   "query": "PyTorch: An Imperative Style, High-Performance Deep Learning Library"
+  },
+  {
+   "key": "KHATT",
+   "status": "CONFIRMED",
+   "title": "KHATT: An open Arabic offline handwritten text database",
+   "authors": "Sabri A. Mahmoud et al.",
+   "venue": "Pattern Recognition",
+   "year": "2014",
+   "doi": "10.1016/j.patcog.2013.08.009",
+   "url": null
+  },
+  {
+   "key": "SHITOMASI",
+   "status": "CONFIRMED",
+   "title": "Good features to track",
+   "authors": "Jianbo Shi & Tomasi",
+   "venue": "Proceedings of IEEE Conference on Computer Vision and Pattern Recognition CVPR-94",
+   "year": "1994",
+   "doi": "10.1109/cvpr.1994.323794",
+   "url": null
+  },
+  {
+   "key": "TROJAN",
+   "status": "YEAR_DIFFERS",
+   "title": "Invisible Supply Chain Attacks Based on Trojan Source",
+   "authors": "Emanuele Buchicchio et al.",
+   "venue": "posted-content",
+   "year": "2022",
+   "doi": "10.36227/techrxiv.21424554.v1",
+   "url": null
+  },
+  {
+   "key": "QARI",
+   "status": "NOT_FOUND",
+   "query": "QARI-OCR: High-Fidelity Arabic Text Recognition through Multimodal Large Language Model Adaptation"
+  },
+  {
+   "key": "PECH",
+   "status": "YEAR_DIFFERS",
+   "title": "Diatom autofocusing in brightfield microscopy: a comparative study",
+   "authors": "J.L. Pech-Pacheco et al.",
+   "venue": "Proceedings 15th International Conference on Pattern Recognition. ICPR-2000",
+   "year": "0",
+   "doi": "10.1109/icpr.2000.903548",
+   "url": null
+  },
+  {
+   "key": "BUCHSBAUM",
+   "status": "CONFIRMED",
+   "title": "A spatial processor model for object colour perception",
+   "authors": "G. Buchsbaum",
+   "venue": "Journal of the Franklin Institute",
+   "year": "1980",
+   "doi": "10.1016/0016-0032(80)90058-7",
+   "url": null
+  },
+  {
+   "key": "IFNENIT",
+   "status": "YEAR_DIFFERS",
+   "title": "The IFN/ENIT-database - a tool to develop Arabic handwriting recognition systems",
+   "authors": "Haikal El Abed & Volker Margner",
+   "venue": "2007 9th International Symposium on Signal Processing and Its Applications",
+   "year": "2007",
+   "doi": "10.1109/isspa.2007.4555529",
+   "url": null
+  },
+  {
+   "key": "ZAUNER",
+   "status": "YEAR_DIFFERS",
+   "title": "Rihamark: perceptual image hash benchmarking",
+   "authors": "Christoph Zauner et al.",
+   "venue": "SPIE Proceedings",
+   "year": "2011",
+   "doi": "10.1117/12.876617",
+   "url": null
+  },
+  {
+   "key": "VIPS",
+   "status": "CONFIRMED",
+   "title": "&lt;title&gt;VIPS: an image processing system for large images&lt;/title&gt;",
+   "authors": "John Cupitt & Kirk Martinez",
+   "venue": "SPIE Proceedings",
+   "year": "1996",
+   "doi": "10.1117/12.233043",
+   "url": null
+  },
+  {
+   "key": "RAMANATH",
+   "status": "CONFIRMED",
+   "title": "Color image processing pipeline",
+   "authors": "R. Ramanath et al.",
+   "venue": "IEEE Signal Processing Magazine",
+   "year": "2005",
+   "doi": "10.1109/msp.2005.1407713",
+   "url": null
+  },
+  {
+   "key": "BURNS",
+   "status": "YEAR_DIFFERS",
+   "title": "&lt;title&gt;Low-frequency MTF estimation for digital imaging devices using slanted-edge analysis&lt;/title&gt;",
+   "authors": "Don Williams & Peter D. Burns",
+   "venue": "SPIE Proceedings",
+   "year": "2003",
+   "doi": "10.1117/12.532405",
+   "url": null
+  }
+ ]
+}
