@@ -13,9 +13,11 @@ license-files = ["LICENSE"]
 dependencies = [
     "numpy>=2.0,<3",
     # Floor 4.12.0.88: fixes CVE-2025-53644 (AII-DEF-001, D-018). The full suite, including
-    # the ArUco / board-detection geometry tests, passed on 4.12.0.88 (2026-12-05).
-    # Upper bound <4.13 until a newer build is re-gated with the geometry tests (D-003).
-    "opencv-python-headless>=4.12.0.88,<4.13",
+    # the ArUco / plane-detection geometry tests, passes on 4.12.0.88 + numpy 2.0 (floor) and
+    # on 4.13.0.92 + the newest numpy (D-038, both run in CI). Note: the 4.12 wheels declare
+    # numpy<2.3; 4.13 wheels have no numpy upper bound. Upper bound <4.14 until a newer build
+    # is re-gated with the geometry tests (D-003).
+    "opencv-python-headless>=4.12.0.88,<4.14",
     "pillow>=11,<14",
 ]
 

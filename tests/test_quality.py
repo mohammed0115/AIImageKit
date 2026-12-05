@@ -101,6 +101,8 @@ def test_motion_blur_is_caught_in_any_direction(angle: int) -> None:
     assert report.blur.worst_direction_deg is not None
     gap = abs(report.blur.worst_direction_deg - angle) % 180
     assert min(gap, 180 - gap) <= 22.5 + 1e-9
+    assert report.blur.motion_likely  # detail left along the motion (D-048)
+    assert report.blur.to_dict()["motion_likely"] is True
 
 
 @pytest.mark.parametrize("angle", [0, 45, 90, 135])
@@ -118,6 +120,43 @@ def test_defocus_is_isotropic() -> None:
     rep = assess_quality(cv2.GaussianBlur(detailed_bgr(9), (0, 0), 2.5))
     assert rep.blur.verdict is Verdict.FAIL
     assert rep.blur.anisotropy < 0.08
+    assert not rep.blur.motion_likely
+
+
+def _directional_texture(seed: int, angle: float = 0.0) -> np.ndarray:
+    """Fine lines along ``angle`` degrees: long correlation along, short across."""
+    rng = np.random.default_rng(seed)
+    g = cv2.GaussianBlur(rng.normal(0, 1, (1024, 1024)), (0, 0), sigmaX=12, sigmaY=0.7)
+    g = ((g - g.min()) / (g.max() - g.min()) * 170 + 40).astype(np.uint8)
+    if angle:
+        g = cv2.warpAffine(g, cv2.getRotationMatrix2D((512, 512), angle, 1.0), (1024, 1024))
+    return np.ascontiguousarray(g[256:768, 256:768])
+
+
+@pytest.mark.parametrize("angle", [0.0, 30.0, 45.0])
+@pytest.mark.parametrize("sigma", [1.0, 1.5])
+def test_blurred_directional_texture_is_not_called_motion(angle: float, sigma: float) -> None:
+    """Downstream report (D-048): a directional texture was reported as motion blur.
+
+    Slight defocus of a line texture is anisotropic, but there is no detail at all along the
+    lines (fine score ~1), unlike linear motion over isotropic detail."""
+    rep = assess_blur(cv2.GaussianBlur(_directional_texture(1, angle), (0, 0), sigma))
+    assert rep.verdict is Verdict.FAIL
+    assert rep.anisotropy > 0.15  # the old rule would have called this motion
+    assert not rep.motion_likely
+
+
+def test_motion_finding_follows_motion_likely() -> None:
+    import aiimagekit as aik
+
+    texture = cv2.GaussianBlur(_directional_texture(1), (0, 0), 1.0)
+    codes = {f.code for f in aik.analyze(texture).findings}
+    assert "quality.blur" in codes
+    assert "quality.motion_blur" not in codes
+    k = np.zeros((9, 9), np.float32)
+    k[4, :] = 1 / 9
+    moved = cv2.filter2D(detailed_texture(1), -1, k)
+    assert "quality.motion_blur" in {f.code for f in aik.analyze(moved).findings}
 
 
 def test_blur_verdict_threshold_is_a_parameter() -> None:
@@ -137,8 +176,42 @@ def test_blur_verdict_threshold_is_a_parameter() -> None:
 def test_bad_blur_parameters() -> None:
     with pytest.raises(InvalidParameterError):
         reblur_score(np.zeros((16, 16), np.uint8), sigma=0.2)
+    for bad in (0.0, 1.01, -1.0, float("nan")):
+        with pytest.raises(InvalidParameterError):
+            assess_blur(np.zeros((16, 16), np.uint8), max_score=bad)
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"max_blur_score": 0.0},
+        {"max_blur_score": -1.0},
+        {"max_blur_score": 1.01},
+        {"max_blur_score": float("nan")},
+        {"max_noise_sigma": -5.0},
+        {"max_noise_sigma": 0.0},
+        {"max_noise_sigma": float("inf")},
+        {"max_noise_sigma": float("nan")},
+        {"blur_reblur_sigma": 0.2},
+        {"blur_reblur_sigma": 6.0},
+    ],
+)
+def test_quality_thresholds_validate_at_construction(kw: dict[str, float]) -> None:
     with pytest.raises(InvalidParameterError):
-        assess_blur(np.zeros((16, 16), np.uint8), max_score=1.0)
+        QualityThresholds(**kw)  # type: ignore[arg-type]
+
+
+def test_max_blur_score_one_turns_the_blur_verdict_off() -> None:
+    heavy = cv2.GaussianBlur(detailed_bgr(3), (0, 0), 6.0)
+    assert assess_quality(heavy).blur.verdict is Verdict.FAIL
+    off = assess_quality(heavy, QualityThresholds(max_blur_score=1.0))
+    assert off.blur.score.value == pytest.approx(1.0, abs=0.05)
+    assert off.blur.verdict is Verdict.PASS
+    flat = np.full((64, 64, 3), 128, np.uint8)
+    assert (
+        assess_quality(flat, QualityThresholds(max_blur_score=1.0)).blur.verdict
+        is Verdict.NOT_MEASURED
+    )
 
 
 # ---------- exposure ----------
@@ -218,6 +291,96 @@ def test_isolated_hot_pixels_are_ignored() -> None:
     assert assess_glare(img, GlareThresholds(min_blob_px=1)).n_regions == 2
 
 
+def _light_matte_texture(seed: int = 0) -> np.ndarray:
+    """256 x 256 grey squares (16 px) of values 200..248: light, matte, nothing clipped."""
+    rng = np.random.default_rng(seed)
+    cells = rng.integers(200, 249, size=(16, 16)).astype(np.uint8)
+    grey = np.kron(cells, np.ones((16, 16), np.uint8))
+    return np.repeat(grey[:, :, None], 3, axis=2)
+
+
+def test_light_matte_subject_is_not_glare() -> None:
+    """Downstream report (D-039): a light-grey matte texture failed glare at defaults."""
+    img = _light_matte_texture()
+    assert img.max() == 248
+    rep = assess_glare(img)
+    assert rep.fraction.value == 0.0
+    assert rep.verdict is Verdict.PASS
+    assert assess_quality(img).glare.verdict is Verdict.PASS
+    # The pre-D-039 rule (no clipped core needed) counts every bright colourless pixel.
+    legacy = assess_glare(img, GlareThresholds(min_core_value=None))
+    assert legacy.fraction.value == pytest.approx(np.mean(img[..., 0] >= 240), abs=1e-12)
+    assert 0.10 < legacy.fraction.value < 0.30
+    assert legacy.verdict is Verdict.FAIL
+    # The documented workaround works for both rules.
+    for core in (None, 250):
+        th = GlareThresholds(min_value=249, min_core_value=core)
+        assert assess_glare(img, th).fraction.value == 0.0
+
+
+def test_highlight_on_a_light_subject_is_still_glare() -> None:
+    img = _light_matte_texture()
+    m = disc_mask(img.shape[:2], 128, 128, 20)
+    img[m] = 254  # a clipped specular spot on the light subject
+    rep = assess_glare(img)
+    assert rep.n_regions >= 1
+    assert rep.fraction.value is not None
+    assert rep.fraction.value >= m.mean()  # the spot plus bright subject pixels it touches
+    assert rep.verdict is Verdict.FAIL
+
+
+def test_core_level_never_below_min_value() -> None:
+    img = np.full((64, 64, 3), 90, np.uint8)
+    img[10:30, 10:30] = 252
+    # min_value above the core level: the core level becomes min_value.
+    assert assess_glare(img, GlareThresholds(min_value=253)).n_regions == 0
+    assert assess_glare(img, GlareThresholds(min_value=252)).n_regions == 1
+    with pytest.raises(InvalidParameterError):
+        GlareThresholds(min_core_value=0)
+    with pytest.raises(InvalidParameterError):
+        GlareThresholds(min_core_value=256)
+
+
+def test_glare_region_limits_the_check_and_the_denominator() -> None:
+    img = np.full((100, 200, 3), 90, np.uint8)
+    img[20:40, 20:40] = 255  # 400 px of glare in the left half
+    whole = assess_glare(img)
+    assert whole.fraction.value == pytest.approx(400 / 20_000)
+    assert whole.checked_px == 20_000
+    assert not whole.region
+    left = assess_glare(img, region=(0, 0, 100, 100))
+    assert left.fraction.value == pytest.approx(400 / 10_000)
+    assert left.checked_px == 10_000
+    assert left.region
+    right = np.zeros(img.shape[:2], bool)
+    right[:, 100:] = True
+    rep = assess_glare(img, region=right)
+    assert rep.fraction.value == 0.0
+    assert rep.verdict is Verdict.PASS
+    assert rep.to_dict()["region"] is True
+    empty = assess_glare(img, region=np.zeros(img.shape[:2], bool))
+    assert empty.verdict is Verdict.NOT_MEASURED
+    assert empty.checked_px == 0
+    with pytest.raises(InvalidParameterError):
+        assess_glare(img, region=np.zeros((5, 5), bool))
+
+
+def test_glare_region_is_scaled_with_the_analysis_image() -> None:
+    img = np.full((800, 1600, 3), 90, np.uint8)
+    img[100:200, 100:200] = 255  # glare in the left half only
+    th = QualityThresholds(analysis_side=400)  # scale 0.25
+    whole = assess_quality(img, th)
+    assert whole.glare.fraction.value == pytest.approx(10_000 / (800 * 1600), rel=0.02)
+    right = assess_quality(img, th, glare_region=(800, 0, 800, 800))
+    assert right.glare.fraction.value == 0.0
+    assert right.glare.checked_px == 200 * 200
+    mask = np.zeros(img.shape[:2], bool)
+    mask[:, :800] = True
+    left = assess_quality(img, th, glare_region=mask)
+    assert left.glare.fraction.value == pytest.approx(10_000 / (800 * 800), rel=0.02)
+    assert left.blur.to_dict() == whole.blur.to_dict()  # other checks see the whole image
+
+
 # ---------- noise ----------
 
 
@@ -267,3 +430,79 @@ def test_bad_input_raises_library_errors() -> None:
         assess_quality(np.zeros((4, 4, 3), np.uint8))
     with pytest.raises(InvalidImageError):
         assess_quality(np.zeros((20, 20, 4), np.uint8))
+
+
+def test_blur_and_noise_accept_bgr_like_the_other_checks() -> None:
+    """Downstream report: assess_blur raised on a colour image."""
+    from aiimagekit.core import to_gray
+    from aiimagekit.quality import assess_noise, laplacian_variance
+
+    img = cv2.GaussianBlur(detailed_bgr(4), (0, 0), 1.0)
+    gray = to_gray(img)
+    assert assess_blur(img).to_dict() == assess_blur(gray).to_dict()
+    assert reblur_directions(img) == reblur_directions(gray)
+    assert reblur_score(img) == reblur_score(gray)
+    assert laplacian_variance(img) == laplacian_variance(gray)
+    assert immerkaer_sigma(img) == immerkaer_sigma(gray)
+    assert assess_noise(img).to_dict() == assess_noise(gray).to_dict()
+    with pytest.raises(InvalidImageError):
+        assess_blur(np.zeros((16, 16, 4), np.uint8))
+
+
+def _plain_surface_with_markers(amp: float = 200.0) -> np.ndarray:
+    """Strong smooth shading (no texture) plus four sharp markers in the corners."""
+    from aiimagekit.geometry.markers import render_marker
+
+    h = w = 1024
+    yy, xx = np.mgrid[:h, :w].astype(np.float64)
+    shade = 0.5 + 0.5 * np.sin(xx / w * np.pi * 2) * np.sin(yy / h * np.pi * 1.5)
+    g = np.round(30 + amp * shade).astype(np.uint8)
+    for i, (cx, cy) in enumerate(((100, 100), (900, 100), (100, 900), (900, 900))):
+        g[cy - 40 : cy + 40, cx - 40 : cx + 40] = 255
+        g[cy - 30 : cy + 30, cx - 30 : cx + 30] = render_marker(i, 60)
+    return g
+
+
+def test_blur_region_limits_the_score_to_the_region() -> None:
+    """Downstream report (D-044): smooth shading lifts the whole-image score; the markers
+    alone are sharp."""
+    g = _plain_surface_with_markers()
+    whole = assess_blur(g).score.value
+    assert whole is not None
+    assert whole > 0.35
+    marker = assess_blur(g, region=(60, 60, 80, 80))
+    assert marker.region
+    assert marker.score.value is not None
+    assert marker.score.value < 0.1
+    assert marker.to_dict()["region"] is True
+    # The same marker blurred reads as blurred inside the region.
+    soft = cv2.GaussianBlur(g, (0, 0), 2.0)
+    assert assess_blur(soft, region=(60, 60, 80, 80)).verdict is Verdict.FAIL
+    # A shaded plain region: no detail above quantisation scores 1.0 (as for a whole image),
+    # or not_measured with the texture guard; an empty region is not measured.
+    assert assess_blur(g, region=(400, 400, 60, 60)).score.value == 1.0
+    guarded = assess_blur(g, region=(400, 400, 60, 60), min_detail_fraction=0.01)
+    assert guarded.verdict is Verdict.NOT_MEASURED
+    assert assess_blur(g, region=np.zeros(g.shape, bool)).verdict is Verdict.NOT_MEASURED
+    with pytest.raises(InvalidParameterError):
+        assess_blur(g, region=np.zeros((5, 5), bool))
+
+
+def test_blur_region_through_assess_quality_is_scaled() -> None:
+    g = cv2.resize(_plain_surface_with_markers(), (2048, 2048), interpolation=cv2.INTER_NEAREST)
+    rep = assess_quality(g, QualityThresholds(analysis_side=1024), blur_region=(120, 120, 160, 160))
+    assert rep.blur.region
+    assert rep.blur.score.value is not None
+    assert rep.blur.score.value < 0.1
+
+
+def test_min_detail_fraction_turns_too_little_texture_into_not_measured() -> None:
+    g = _plain_surface_with_markers(amp=60.0)
+    heavy = cv2.GaussianBlur(detailed_bgr(1), (0, 0), 8.0)
+    assert assess_blur(heavy).verdict is Verdict.FAIL  # default: few steps = blurred
+    th = QualityThresholds(blur_min_detail_fraction=0.05)
+    assert assess_quality(g, th).blur.verdict is Verdict.NOT_MEASURED
+    assert assess_quality(heavy, th).blur.verdict is Verdict.NOT_MEASURED  # documented cost
+    assert assess_quality(detailed_bgr(1), th).blur.verdict is Verdict.PASS
+    with pytest.raises(InvalidParameterError):
+        QualityThresholds(blur_min_detail_fraction=1.0)

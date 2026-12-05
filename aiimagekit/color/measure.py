@@ -15,26 +15,14 @@ import numpy as np
 import numpy.typing as npt
 
 from ..core.exceptions import InvalidParameterError
-from ..core.types import BoolArray, FloatArray, Measurement, Verdict, as_bgr, worst
+from ..core.types import FloatArray, Measurement, Verdict, as_bgr, region_mask, worst
+from ..core.types import Region as Region  # re-exported: the colour API's region type
 from .chart import ColorCorrection
 from .convert import lab_to_hex, linear_rgb_to_lab, srgb_decode_u8
 from .delta_e import delta_e_2000
 
-Region = BoolArray | tuple[int, int, int, int]  # mask, or (x, y, width, height) in px
-
-
-def _mask(shape: tuple[int, int], region: Region) -> BoolArray:
-    if isinstance(region, tuple):
-        x, y, w, h = region
-        if w <= 0 or h <= 0:
-            raise InvalidParameterError("region width and height must be positive")
-        m = np.zeros(shape, dtype=bool)
-        m[max(0, y) : y + h, max(0, x) : x + w] = True
-        return m
-    given = np.asarray(region, dtype=bool)
-    if given.shape != shape:
-        raise InvalidParameterError(f"mask shape {given.shape} != image shape {shape}")
-    return given
+# ``Region`` (mask, or (x, y, width, height) in px) lives in core so quality can use it too.
+_mask = region_mask
 
 
 def _linear_pixels(bgr_px: npt.NDArray[np.uint8], correction: ColorCorrection | None) -> FloatArray:

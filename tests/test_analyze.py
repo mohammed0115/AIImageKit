@@ -215,3 +215,130 @@ def test_published_schema_file_matches_the_code() -> None:
     assert sorted(
         on_disk["properties"]["findings"]["items"]["properties"]["code"]["enum"]
     ) == sorted(FINDING_CODES)
+
+
+def test_glare_region_in_analysis_config() -> None:
+    img = detailed_bgr(5)
+    img[disc_mask(img.shape[:2], 60, 60, 30)] = 255
+    assert "quality.glare" in _codes(aik.analyze(img))
+    h, w = img.shape[:2]
+    away = aik.AnalysisConfig(glare_region=(w // 2, h // 2, w - w // 2, h - h // 2))
+    ctx = aik.analyze(img, away)
+    assert "quality.glare" not in _codes(ctx)
+    glare = ctx.to_dict()["quality"]["glare"]
+    assert glare["region"] is True
+    assert glare["checked_px"] > 0
+    assert not aik.validate_context(ctx.to_dict())
+    inside = aik.AnalysisConfig(glare_region=(0, 0, w // 2, h // 2))
+    msgs = [f.message for f in aik.analyze(img, inside).findings if f.code == "quality.glare"]
+    assert msgs
+    assert "glare region" in msgs[0]
+
+
+def test_marker_quiet_zones_are_left_out_of_glare() -> None:
+    """Downstream report (D-043): white marker margins read as ~6 % glare."""
+    img = view_plane(render_plane()).frame
+    off = aik.AnalysisConfig(marker_layout=marker_layout(), exclude_known_from_glare=False)
+    glare_off = aik.analyze(img, off).to_dict()["quality"]["glare"]
+    assert glare_off["verdict"] == "fail"
+    assert glare_off["fraction"]["value"] > 0.03
+    ctx = aik.analyze(img, aik.AnalysisConfig(marker_layout=marker_layout()))
+    glare = ctx.to_dict()["quality"]["glare"]
+    assert glare["verdict"] == "pass"
+    assert glare["fraction"]["value"] == 0.0
+    assert glare["region"] is True
+    assert "quality.glare" not in _codes(ctx)
+
+
+def test_white_reference_and_explicit_exclusion_are_left_out_of_glare() -> None:
+    from aiimagekit.quality import GlareThresholds
+
+    img = detailed_bgr(5)
+    img[40:140, 40:240] = 242  # a white reference that passes its own check (L* ~ 95)
+    legacy = aik.QualityThresholds(glare=GlareThresholds(min_core_value=None))
+    ref = (40, 40, 200, 100)
+    assert "quality.glare" in _codes(aik.analyze(img, aik.AnalysisConfig(quality=legacy)))
+    cfg = aik.AnalysisConfig(quality=legacy, white_reference=ref)
+    assert "quality.glare" not in _codes(aik.analyze(img, cfg))
+    kept = aik.AnalysisConfig(quality=legacy, white_reference=ref, exclude_known_from_glare=False)
+    assert "quality.glare" in _codes(aik.analyze(img, kept))
+    explicit = aik.AnalysisConfig(quality=legacy, glare_exclude=ref)
+    assert "quality.glare" not in _codes(aik.analyze(img, explicit))
+    # Region and exclusion combine: everything excluded -> not measured.
+    h, w = img.shape[:2]
+    empty = aik.AnalysisConfig(glare_region=ref, glare_exclude=(0, 0, w, h))
+    assert aik.analyze(img, empty).to_dict()["quality"]["glare"]["verdict"] == "not_measured"
+    with pytest.raises(aik.InvalidParameterError):
+        aik.AnalysisConfig(marker_glare_margin=0.5)
+
+
+def test_blur_on_markers_and_blur_region_in_analysis_config() -> None:
+    img = view_plane(render_plane()).frame
+    base = aik.analyze(img, aik.AnalysisConfig(marker_layout=marker_layout()))
+    assert base.to_dict()["quality"]["blur"]["region"] is False
+    cfg = aik.AnalysisConfig(marker_layout=marker_layout(), blur_on_markers=True)
+    d = aik.analyze(img, cfg).to_dict()["quality"]["blur"]
+    assert d["region"] is True
+    assert d["verdict"] == "pass"
+    soft = cv2.GaussianBlur(img, (0, 0), 2.5)
+    soft_d = aik.analyze(soft, cfg).to_dict()["quality"]["blur"]
+    if soft_d["region"]:  # markers still found: their edges read as blurred
+        assert soft_d["verdict"] == "fail"
+    explicit = aik.AnalysisConfig(blur_region=(0, 0, 50, 50))
+    assert aik.analyze(img, explicit).to_dict()["quality"]["blur"]["region"] is True
+
+
+def test_regions_in_plane_coordinates_are_placed_through_the_pose() -> None:
+    """Downstream request (D-047): white reference and colour regions in plane units."""
+    from aiimagekit.geometry import PlaneRegion, apply_homography
+
+    canvas = render_plane()
+    s = 4.0  # canvas px per mm (tests/synth.py)
+    canvas[round(80 * s) : round(110 * s), round(100 * s) : round(140 * s)] = (40, 160, 220)
+    view = view_plane(canvas)
+    plane_patch = PlaneRegion.rect(105, 85, 30, 20)  # inside the painted patch, mm
+    corners_px = apply_homography(view.plane_to_frame, plane_patch.points)
+    x0, y0 = np.floor(corners_px.min(axis=0)).astype(int)
+    x1, y1 = np.ceil(corners_px.max(axis=0)).astype(int)
+    by_px = aik.AnalysisConfig(regions={"patch": (int(x0) + 3, int(y0) + 3, 10, 10)})
+    cfg = aik.AnalysisConfig(
+        marker_layout=marker_layout(),
+        regions={"patch": plane_patch},
+        white_reference=PlaneRegion.rect(10, 50, 8, 8),
+    )
+    d = aik.analyze(view.frame, cfg).to_dict()
+    lab = d["color"]["regions"]["patch"]["mean_lab"]
+    ref = aik.analyze(view.frame, by_px).to_dict()["color"]["regions"]["patch"]["mean_lab"]
+    assert np.allclose(lab, ref, atol=1.0)
+    assert d["color"]["white_reference"] is not None
+    assert "geometry.region_unmapped" not in {f["code"] for f in d["findings"]}
+    assert x1 > x0
+    assert y1 > y0
+
+
+def test_plane_regions_without_a_pose_are_not_measured() -> None:
+    from aiimagekit.geometry import PlaneRegion
+
+    img = detailed_bgr(3)
+    cfg = aik.AnalysisConfig(
+        marker_layout=marker_layout(),  # no markers in this image
+        regions={"a": PlaneRegion.rect(0, 0, 10, 10), "b": (0, 0, 10, 10)},
+        white_reference=PlaneRegion.rect(0, 0, 10, 10),
+        glare_region=PlaneRegion.rect(0, 0, 10, 10),
+    )
+    ctx = aik.analyze(img, cfg)
+    d = ctx.to_dict()
+    assert d["color"]["regions"]["a"] is None
+    assert d["color"]["regions"]["b"] is not None
+    assert d["color"]["white_reference"] is None
+    assert d["color"]["verdict"] == "not_measured"
+    assert d["quality"]["glare"]["verdict"] == "not_measured"
+    msgs = [f.message for f in ctx.findings if f.code == "geometry.region_unmapped"]
+    assert msgs
+    assert "regions.a" in msgs[0]
+    assert "white_reference" in msgs[0]
+    assert not aik.validate_context(d)
+    with pytest.raises(aik.InvalidParameterError):
+        PlaneRegion(((0.0, 0.0), (1.0, 1.0)))
+    with pytest.raises(aik.InvalidParameterError):
+        PlaneRegion.rect(0, 0, 0, 5)

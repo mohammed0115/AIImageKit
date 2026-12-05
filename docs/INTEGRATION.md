@@ -5,12 +5,35 @@ package and owns all business meaning (which product, which session, what to do 
 
 ## Install
 
+The repository is public, so install over HTTPS (no SSH key or deploy key needed in CI or
+in a container build). Pin to a release tag, or to a full commit SHA until a tag exists;
+nothing is published on PyPI.
+
 ```toml
-# consumer pyproject.toml (pin to a tag or commit once one exists; nothing is published yet)
-dependencies = ["aiimagekit @ git+ssh://git@github.com/mohammed0115/AIImageKit.git@<sha>"]
+# consumer pyproject.toml
+dependencies = ["aiimagekit @ git+https://github.com/mohammed0115/AIImageKit.git@<tag-or-sha>"]
 ```
 
-The consumer inherits the pins `opencv-python-headless>=4.12.0.88,<4.13`, `numpy>=2,<3`,
+```bash
+pip install "aiimagekit @ git+https://github.com/mohammed0115/AIImageKit.git@<tag-or-sha>"
+uv add "aiimagekit @ git+https://github.com/mohammed0115/AIImageKit.git@<tag-or-sha>"
+```
+
+**Docker:** pip and uv run the `git` command to fetch a `git+https` dependency, and slim
+base images (for example `python:3.12-slim`) do not include it. Install it in the build
+stage that resolves dependencies (it is not needed at runtime):
+
+```dockerfile
+FROM python:3.12-slim AS build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+# ... pip install / uv sync here ...
+```
+
+Without it the install fails with an error saying that `git` could not be found.
+
+The consumer inherits the pins `opencv-python-headless>=4.12.0.88,<4.14`, `numpy>=2,<3`,
 `pillow>=11,<14`. If the consumer already pins a different OpenCV build, align first (D-003, D-018).
 
 ## Pattern for a web upload (framework-neutral)
@@ -27,7 +50,7 @@ def handle_upload(uploaded_file) -> dict:
         ctx = aik.analyze(uploaded_file, CONFIG)  # binary stream, bytes or path
     except aik.ImageTooLargeError:
         return {"error": "too_large"}  # map to HTTP 413 in the view
-    except aik.UnsupportedFormatError:
+    except aik.UnsupportedFormatError:  # includes HEIC/HEIF and AVIF (D-041)
         return {"error": "unsupported_format"}  # HTTP 415
     except aik.AIImageKitError:
         return {"error": "unreadable_image"}  # HTTP 400
@@ -50,7 +73,9 @@ def handle_upload(uploaded_file) -> dict:
 | Consumer need | Library API |
 |---|---|
 | per-frame blur / clipped highlights / exposure | `assess_quality` (`blur.score`, `exposure.highlights`, `exposure.mean_luma`) |
-| glare share of a surface | `assess_glare` on the rectified surface (`rectify_plane`), `max_fraction` |
+| glare share of a surface | `AnalysisConfig(glare_region=mask_or_rect)` (fraction relative to the region), or `assess_glare` on the rectified surface (`rectify_plane`); `max_fraction` |
+| light, matte subjects without false glare | default since D-039 (a clipped core is needed); see user guide 4.2 |
+| save or forward uploads without GPS / device metadata | `save_clean` / `strip_metadata` (upright, ICC kept) |
 | CIEDE2000 | `aiimagekit.color.delta_e_2000` |
 | chart calibration with dE limits (optional, OD-B) | `calibrate_from_image` + `CalibrationThresholds` |
 | marker pose / board quad | `detect_markers` + `estimate_plane_pose`, `detect_quad` |

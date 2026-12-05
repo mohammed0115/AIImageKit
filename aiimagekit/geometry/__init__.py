@@ -10,6 +10,7 @@ from .homography import (
 )
 from .markers import (
     DetectedMarker,
+    MarkerDetectorSettings,
     MarkerLayout,
     PlanePose,
     detect_markers,
@@ -19,11 +20,14 @@ from .markers import (
 )
 from .quad import QuadDetection, detect_quad, order_corners
 from .rectify import plane_to_output, rectify_plane, rectify_quad
+from .regions import PlaneRegion
 
 __all__ = [
     "DetectedMarker",
+    "MarkerDetectorSettings",
     "MarkerLayout",
     "PlanePose",
+    "PlaneRegion",
     "QuadDetection",
     "apply_homography",
     "camera_homography",

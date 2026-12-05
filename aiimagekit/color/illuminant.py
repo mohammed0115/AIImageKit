@@ -222,7 +222,7 @@ def _minkowski(values: FloatArray, p: float) -> FloatArray:
 
 
 def _unit(v: FloatArray) -> FloatArray | None:
-    if not np.all(np.isfinite(v)) or v.min() <= 1e-6 * max(float(v.max()), 1e-12):
+    if not np.all(np.isfinite(v)) or float(np.min(v)) <= 1e-6 * max(float(np.max(v)), 1e-12):
         return None
     out: FloatArray = v / np.linalg.norm(v)
     return out

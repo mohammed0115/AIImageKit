@@ -24,16 +24,39 @@ the finest detail present, so it cannot tell a smooth subject from a blurred one
 - 8-bit floor: an image with structure but fewer than ``max(32, 1e-4 * pixels)`` neighbour
   steps of >= 4 grey levels scores 1.0; very low-contrast sharp detail (steps under 4
   levels) is therefore called blurred.
+- Smooth shading counts against sharpness: a plain surface with strong smooth shading and
+  only a few sharp edges (for example markers) scores 0.44 in a synthetic test, because the
+  shading's 1-2-level steps survive any re-blur. Measure blur where the sharp content is
+  (`blur_region`, `blur_on_markers`, D-044), or use `blur_min_detail_fraction` to get
+  `not_measured` on textureless images (heavily blurred photos then become `not_measured`
+  too).
 Use the blur verdict on textured subjects, compare frames of the same subject, or tune
 `max_blur_score` / `blur_reblur_sigma` per use. Earlier text claimed the old 9-tap score
 saturated near 0.5-0.6 under long blur; that was false (it fell to ~0.1, RVI-001).
 
 L2. **Blur directions** are sampled at 0/45/90/135 degrees only; the reported direction is the
-nearest of these.
+nearest of these. `quality.motion_blur` (D-048) is a heuristic: a directional texture blurred
+by defocus is not called motion when it has no detail along its lines (fine score >= 0.95),
+but a texture with some detail along its lines can still be called motion, and very long
+motion over sparse detail can be missed. One image cannot always separate the two.
 
-L3. **Glare = bright and colourless.** White or very light grey objects (paper, white stone,
-a white wall at high exposure) with a channel >= 240 are counted as specular highlights.
-Raise `GlareThresholds.min_value` or mask the subject region when the subject is white.
+L3. **Glare = bright, colourless and clipped somewhere.** A connected region of pixels with a
+channel >= 240 and saturation <= 0.12 counts as glare only if it contains a near-clipped core
+(a channel >= 250, D-039). A correctly exposed white or light-grey matte surface is therefore
+no longer glare, but:
+- a white surface that is itself clipped (overexposed, >= 250) is still counted, together
+  with every bright pixel connected to it; the exposure check flags the same pixels;
+- a real highlight that the camera did not clip (strong exposure compensation, HDR tone
+  mapping) is missed; set `min_core_value=None` for the old rule (every bright colourless
+  pixel) or lower it;
+- the cue is brightness only: there is no polarisation, multi-view or local-contrast test,
+  so a highlight and a clipped white patch cannot be told apart.
+`analyze` leaves the white reference and the detected markers (scaled by 1.5 to cover their
+quiet zone) out of glare (D-043); other white parts of a target, such as a printed frame, are
+not known to the library and must be passed in `glare_exclude`.
+For white subjects: limit the check to the surface of interest, or leave the subject out
+(`AnalysisConfig.glare_region`, a mask or rectangle), or raise `GlareThresholds.min_value`
+(user guide 4.2).
 
 L4. **Noise** estimates include texture energy that survives the Immerkaer operator; on busy
 textures sigma is overestimated (edge exclusion removes only the strongest 10 % gradients).
@@ -49,7 +72,11 @@ Before schema 1.3.0 any check that did not pass made the verdict `fail`.
 
 L5. **Geometry has no lens-distortion model.** Wide-angle phone lenses bend straight lines;
 homographies then fit with larger residuals and rectified images are slightly curved. A
-`reprojection_rms_px` above ~1 px is a sign of this (or of bad detections).
+`reprojection_rms_px` above ~1 px is a sign of this (or of bad detections). The inlier
+threshold is relative to the marker size (5 % of the median side, at least 3 px, D-046);
+`reprojection_rms_all_px` is the error over every corner, and `geometry.pose_inconsistent`
+(warning) is raised when fewer than half the corners are inliers or that RMS exceeds the
+threshold. Moderate distortion that stays inside the threshold is not flagged.
 
 L6. **Few markers extrapolate.** With 2 markers on one side of a plane, the far side was
 2.1 px off in tests; `geometry.pose_extrapolated` is emitted below 3 markers.
@@ -68,22 +95,37 @@ applied by phone cameras outside the chart's range.
 L9. **Quadrilateral detection** expects one dominant object contrasting with its background,
 fully inside the frame (objects touching the border are ignored).
 
-L10. **Formats.** HEIC/HEIF and AVIF (common on iPhones) are refused; add `pillow-heif` later
-if needed. Alpha is dropped, not composited. Only the first frame (index 0) of multi-frame files is
+L10. **Formats.** HEIC/HEIF and AVIF (common on iPhones) are refused by `load_image`, even
+when a Pillow plugin that decodes them is registered, and cannot be put in
+`LoadLimits.allowed_formats` (D-041); a caller who decodes them must pass the upright sRGB
+array itself. Only still-image `ftyp` brands are named HEIF/AVIF; other ISO-BMFF files (MP4,
+QuickTime, 3GP, camera raw) are "unrecognised". Alpha is dropped, not composited. Only the first frame (index 0) of multi-frame files is
 decoded and analysed; files with more than `LoadLimits.max_frames` (default 64) frames are
 refused. The frame limit is not a time limit: there are no cooperative deadlines yet (CORE-03).
 
 L11. **Validator** `validate_context` checks structure and enums, not every nested type; use a
 full JSON Schema validator with `docs/visual_context.schema.json` if stricter checks are needed.
 
-L12. **Performance** is measured only roughly: `analyze` on a 12 MP array took ~0.34 s on the
-development machine (quality only). Chart calibration and marker detection add work.
+L12. **Performance** (re-measured with `tools/benchmark_analyze.py`, AIK-11). The earlier
+"~0.34 s per 12 MP" figure was informal and did not reproduce for a downstream consumer;
+it is withdrawn. On a shared 4-core x86_64 laptop CPU (load average ~5 from other work,
+Python 3.12, numpy 2.5, OpenCV 4.13, Pillow 13), 12 MP generated texture, median of 3-5 runs:
+- quality only, array input: 0.50 s with 4 OpenCV threads, 0.78 s with 1 thread;
+- quality only, JPEG q90 bytes (decode, EXIF, ICC included): 1.56 s;
+- with chart-free white balance (`WhiteBalanceSettings()`, all methods compared, correction
+  at full resolution): 7.7 s from an array, 10.7 s from JPEG. White balance dominates; use
+  it only where needed.
+Numbers depend on the CPU, the thread count and the load; run the script on your own
+hardware. Marker detection, quads and chart calibration add work and are not in these figures.
 
 L13. **Metadata presence is tag-based.** `metadata_present` reports kinds from known EXIF tags,
 the GPS IFD pointer, XMP/IPTC/comment blocks in their standard containers (JPEG APP1/APP13/COM,
 PNG text chunks, TIFF tags 700/33723, WebP XMP) and ICC. Vendor-specific blocks outside these
 containers, and identifying content inside pixels (faces, plates, text), are not detected. The
-library reports metadata but cannot strip it: there is no save API yet (IO-08).
+library reports metadata; `save_clean` / `strip_metadata` (D-042) write a copy without any of
+it by re-encoding the decoded pixels, so blocks the library does not recognise are dropped as
+well. The copy is 8-bit RGB, alpha dropped, first frame only, and a JPEG copy loses one more
+compression generation; pixel content (faces, plates, text) is not touched.
 
 L14. **Pillow's own bomb guard** can refuse a header before the library's `max_pixels` check;
 the error then carries `limit_name="decoder_max_pixels"` (Pillow's `MAX_IMAGE_PIXELS`) and no

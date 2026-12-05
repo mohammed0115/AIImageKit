@@ -161,7 +161,7 @@ def correction_matrix(white_rgb: npt.ArrayLike, adaptation: Adaptation | str) ->
     ``w`` is the light's colour in linear sRGB (any positive scale).
     """
     w = np.asarray(white_rgb, dtype=np.float64).reshape(3)
-    if not np.all(np.isfinite(w)) or w.min() <= 0:
+    if not np.all(np.isfinite(w)) or float(np.min(w)) <= 0:
         raise InvalidParameterError(f"white must be positive in every channel, got {w}")
     y = float(_LUMA @ w)
     a = Adaptation(adaptation)
@@ -255,7 +255,7 @@ def _from_reference(
             t.max_reference_clipped_fraction,
         )
     ]
-    if len(lin) < t.min_reference_pixels or lin.mean(axis=0).min() <= 0:
+    if len(lin) < t.min_reference_pixels or float(np.min(lin.mean(axis=0))) <= 0:
         warnings.append("reference is clipped or black in a channel: light colour unknown")
         return WhiteBalanceResult(
             "reference_surface", a, None, None, None, None, None, tuple(meas), tuple(warnings)

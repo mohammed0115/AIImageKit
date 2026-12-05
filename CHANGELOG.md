@@ -2,6 +2,109 @@
 
 ## Unreleased
 
+Added (batch 2: blur in a region, D-044)
+- `assess_blur(region=)`, `assess_quality(blur_region=)`, `AnalysisConfig.blur_region` and
+  `AnalysisConfig.blur_on_markers`: measure blur only where there is sharp content by design
+  (markers) or where it matters. `QualityThresholds.blur_min_detail_fraction` (opt-in, 0 =
+  off): too little texture gives `not_measured` instead of a blurred score.
+- VisualContext schema 1.4.0 -> 1.5.0 (additive: `quality.blur.region`).
+
+Changed (batch 2: ArUco detection, D-045)
+- `MarkerDetectorSettings` exposes the ArUco detector parameters (`detect_markers(settings=)`,
+  `AnalysisConfig.marker_detector`; any OpenCV parameter through `extra`).
+- **Behaviour change:** default `min_marker_distance_rate` 0.08 (OpenCV's 0.125 dropped
+  markers on OpenCV 4.12/4.13 that 4.10 found); an id detected twice keeps its largest
+  detection.
+
+Changed (batch 2: plane pose, D-046)
+- **Behaviour change:** the pose inlier threshold is relative to the marker size
+  (`max(3 px, 5 % of the median marker side)`) unless `ransac_px` is given; a minority RANSAC
+  model gives way to the least-squares fit on all corners when that keeps more corners.
+- `PlanePose` and `geometry.plane_pose` report `reprojection_rms_all_px`,
+  `reprojection_max_all_px`, `inlier_fraction` and `ransac_px`; new WARNING finding
+  `geometry.pose_inconsistent`.
+
+Added (batch 2: plane-coordinate regions, D-047)
+- `PlaneRegion` (`aiimagekit.geometry`): regions in the marker layout's units for
+  `white_reference`, `regions`, `glare_region`, `glare_exclude` and `blur_region`, placed
+  through the plane pose; new WARNING finding `geometry.region_unmapped` when no pose is
+  found (those regions are then not measured; colour region entries are `null`).
+
+Documentation (batch 2)
+- `tools/benchmark_analyze.py`: reproducible timing of `analyze` on generated 12 MP (or any
+  size) images, from an array or JPEG bytes, with the environment printed. The informal
+  "~0.34 s per 12 MP" figure is withdrawn and replaced by measured numbers (limitations L12):
+  0.50 s quality only from an array, 1.56 s from JPEG, 7.7-10.7 s with white balance (AIK-11).
+
+Fixed (batch 2)
+- `quality.motion_blur` was raised for blurred directional textures (lines, stripes). It now
+  needs detail left along the blurred direction (`BlurReport.motion_likely`, D-048); the
+  per-direction scores are reported (`quality.blur.directions`).
+- `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
+  `immerkaer_sigma` and `assess_noise` accept a uint8 BGR image like the other checks
+  (converted to luma with `to_gray`); `aiimagekit.core.as_gray`. Before, a colour image
+  raised a bare error (AIK-8).
+
+Documentation
+- `docs/INTEGRATION.md`: install with `git+https://github.com/mohammed0115/AIImageKit.git@<tag-or-sha>`
+  (was `git+ssh`, which needs a key in CI and containers); pip and uv need `git` in Docker
+  build stages (`python:3.12-slim` lacks it). User guide install note updated.
+- Test fix: the EXIF fixture now builds its sub-IFD as a dict, which Pillow 11.0 serialises
+  (part of the dependency-floor job, D-038).
+
+Added (clean copies without metadata, D-042)
+- `save_clean(source, dest)` and `strip_metadata(source) -> bytes` (`aiimagekit` and
+  `aiimagekit.io`): write an upright copy that keeps the colour profile and drops EXIF
+  (GPS, device, date, owner, serial numbers, maker notes), XMP, IPTC, comments and PNG text,
+  i.e. every kind in `IDENTIFYING_METADATA`. JPEG, PNG, WebP (lossless) or TIFF; the source
+  goes through the loader's limits. `CleanImage` records what was done.
+
+Fixed (ISO-BMFF sniffing and HEIF/AVIF refusal, D-041)
+- `sniff_format` named every non-AVIF ISO-BMFF file "HEIF". HEIF is now reported only for
+  still-image brands (heic, heix, hevc, hevx, heim, heis, hevm, hevs, mif1, msf1; major or
+  compatible), AVIF for avif/avis; MP4, QuickTime, 3GP, camera raw and other `ftyp` files are
+  unrecognised. The loader sniffs 512 bytes (was 64) so long brand lists are read.
+- **Behaviour change:** HEIF and AVIF are refused by `load_image` even when a decoder plugin
+  is registered (`pillow_heif.register_heif_opener()`, Pillow's AVIF plugin), and
+  `LoadLimits(allowed_formats=...)` containing either raises `InvalidParameterError`
+  (`aiimagekit.core.UNSUPPORTED_FORMATS`). Decode such files yourself and pass the array.
+
+Changed (glare on light, matte subjects, D-039)
+- **Behaviour change:** a bright colourless region counts as glare only if it contains a
+  near-clipped core pixel (`GlareThresholds.min_core_value`, default 250). A correctly
+  exposed white or light-grey matte subject no longer fails `quality.glare` (reported by a
+  downstream consumer: grey squares 200..248 read as ~18 % glare). Every bright pixel
+  connected to a core still counts. `min_core_value=None` brings back the previous rule.
+
+Added
+- Glare limited to a region: `assess_glare(region=)`, `assess_quality(glare_region=)`,
+  `AnalysisConfig.glare_region` (mask or `(x, y, width, height)` in image pixels); the
+  fraction is relative to the region, an empty region is `not_measured`.
+- `analyze` leaves the white reference and the detected markers with their quiet zone out
+  of the glare check (D-043; `exclude_known_from_glare=True` by default,
+  `marker_glare_margin` 1.5) and accepts an explicit `AnalysisConfig.glare_exclude`.
+  **Behaviour change:** scenes with markers or a white reference can now pass glare where
+  they failed; `quality.glare.region` is then `true`.
+- `GlareReport.checked_px` and `.region`; VisualContext schema 1.3.0 -> 1.4.0 (additive:
+  `quality.glare.checked_px`, `quality.glare.region`).
+- `aiimagekit.core.Region` and `region_mask` (moved from `aiimagekit.color.measure`, which
+  still re-exports `Region`).
+
+Fixed (threshold validation, D-040)
+- `QualityThresholds` now refuses out-of-range values when it is built instead of failing
+  inside `analyze`: `max_blur_score` must be in (0, 1], `max_noise_sigma` finite and > 0,
+  `blur_reblur_sigma` in [0.5, 5]; NaN is refused. `max_blur_score=1.0` (and
+  `assess_blur(max_score=1.0)`, refused before) is accepted and turns the blur verdict off.
+
+Changed (dependencies, D-038)
+- OpenCV range widened to `opencv-python-headless>=4.12.0.88,<4.14` (was `<4.13`). The
+  4.12 wheels declare `numpy<2.3`, which capped consumers; 4.13.0.92 has no numpy upper
+  bound. The CVE-2025-53644 floor is unchanged. The full suite passes on OpenCV 4.13.0.92
+  with numpy 2.5 and on the floor (OpenCV 4.12.0.88, numpy 2.0, Pillow 11); CI now runs a
+  dependency-floor job next to the newest-release matrix.
+- Three `ndarray.min()` / `.max()` calls replaced by `np.min` / `np.max` (type-checks on the
+  numpy 2.5 stubs; no behaviour change).
+
 Added (enhancement, D-037)
 - `aiimagekit.enhance`, a new subpackage for display / downstream use. Deterministic
   (byte-identical output for the same input and options, independent of the OpenCV thread

@@ -57,8 +57,8 @@ It is **not**:
 - a trained ML model, an object detector, OCR or a face detector;
 - a network service. It makes no network calls; your images never leave your process;
 - an image editor or saver. Apart from a few deterministic enhancements
-  ([4.7](#47-enhancing-images)) it does not change pixels; it does not write files and cannot
-  strip metadata (no save API yet);
+  ([4.7](#47-enhancing-images)) it does not change pixels; the only file it writes is a clean
+  copy without metadata (`save_clean`, section 4.1);
 - a colorimetric instrument without a chart. Chart-free colour is *relative* (it removes a
   colour cast), not absolute;
 - validated on real photographs yet. Every number so far comes from synthetic images with
@@ -72,7 +72,9 @@ AIImageKit is not on PyPI yet. Install it from GitHub, pinned to a commit:
 pip install "aiimagekit @ git+https://github.com/mohammed0115/AIImageKit.git@dd684af4f43a2339dfc22c7cc461c2153ae223cb"
 ```
 
-A release tag will follow; switch the pin from the commit SHA to the tag once it exists. In a
+A release tag will follow; switch the pin from the commit SHA to the tag once it exists. pip
+and uv need the `git` command for this kind of dependency: slim Docker images
+(`python:3.12-slim`) lack it, so install `git` in the build stage (`docs/INTEGRATION.md`). In a
 `pyproject.toml`:
 
 ```toml
@@ -84,7 +86,10 @@ dependencies = [
 Requirements and notes:
 
 - **Python 3.11 to 3.13.**
-- Dependencies: `numpy>=2,<3`, `pillow>=11,<14` and `opencv-python-headless>=4.12.0.88,<4.13`.
+- Dependencies: `numpy>=2,<3`, `pillow>=11,<14` and `opencv-python-headless>=4.12.0.88,<4.14`.
+  The OpenCV 4.12 wheels themselves declare `numpy<2.3`; with OpenCV 4.13 (no numpy upper
+  bound) any numpy 2.x works. CI tests both ends: OpenCV 4.12.0.88 + numpy 2.0 + Pillow 11,
+  and the newest OpenCV 4.13 / numpy / Pillow (D-038).
 - **OpenCV**: the library depends on `opencv-python-headless`. Do **not** install
   `opencv-python` (or `opencv-contrib-python`) in the same environment: the packages share
   the `cv2` module, overwrite each other's files and break in confusing ways. If your project
@@ -92,13 +97,20 @@ Requirements and notes:
 - **HEIC / HEIF and AVIF are not supported** (common on iPhones). Convert to JPEG or PNG
   before calling the library (for example with the phone's "most compatible" camera setting,
   or a server-side converter). Accepted formats: JPEG, PNG, WebP, TIFF, BMP.
+  `load_image` refuses HEIF and AVIF even when a decoder plugin is registered
+  (`pillow_heif.register_heif_opener()`, or Pillow's own AVIF support), and
+  `LoadLimits(allowed_formats=...)` cannot include them (D-041): those plugins handle EXIF
+  orientation and colour themselves (pillow-heif rotates the pixels and does not convert
+  nclx-only colour to sRGB), so the library could not vouch for orientation, colour or the
+  metadata record. If you must accept them, decode them yourself, make the pixels upright
+  and sRGB, and pass the uint8 BGR array to `aik.analyze(array)`.
 
 Check the install:
 
 ```python
 import aiimagekit as aik
 
-print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.3.0
+print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.5.0
 ```
 
 ## 3. Quick start
@@ -296,8 +308,28 @@ print([f.code for f in ctx.findings if f.code.startswith("input.")])
 # ['input.identifying_metadata']  (severity info)
 ```
 
-The library cannot strip metadata. If you store or forward the original file and
-`gps_present` is true, strip it with your own tooling first.
+**Clean copies without metadata.** `aik.save_clean(source, dest)` writes a copy that keeps
+only the pixels and the colour profile: the file is loaded with the same limits as
+`load_image`, the EXIF orientation is applied to the pixels (the copy is upright and has no
+orientation tag), an RGB ICC profile is embedded unchanged with the unconverted pixels, and
+nothing else is written: no EXIF (so no GPS, device, date, owner, serial number or maker
+notes), no XMP, IPTC, comments or PNG text, which covers every kind in
+`IDENTIFYING_METADATA`. `aik.strip_metadata(source)` returns the same copy as bytes.
+
+```python
+import aiimagekit as aik
+
+rec = aik.save_clean("gps.jpg", "gps_clean.jpg")  # format from the suffix, else the source's
+print(rec.format, rec.size, sorted(rec.removed))  # JPEG (800, 600) ['device', 'exif', 'gps']
+print(aik.load_image("gps_clean.jpg").metadata_present)  # frozenset()
+
+clean_bytes = aik.strip_metadata(open("gps.jpg", "rb").read(), format="PNG")
+```
+
+Formats: JPEG (`quality`, default 95), PNG, WebP (lossless) and TIFF. Like `load_image`, the
+copy is 8-bit RGB with alpha dropped and only the first frame. `keep_icc=False` converts the
+pixels to sRGB and embeds no profile; a non-RGB profile (CMYK, gray) is always converted.
+A JPEG copy is re-encoded (one more generation of compression); use PNG for a lossless copy.
 
 ### 4.2 Check image quality and tune thresholds
 
@@ -327,7 +359,7 @@ except noise, which uses a full-resolution centre crop):
 |---|---|---|---|
 | blur | re-blur score, 0 = sharp, 1 = blurred; `worst_direction_deg` and `anisotropy` hint at motion | `max_blur_score` 0.5 | score > 0.5; a flat image (no structure) is `not_measured` |
 | exposure | mean luma; fraction of crushed shadows (all channels <= 5) and clipped highlights (any channel >= 250) | mean 50..205, shadows <= 5 %, highlights <= 2 % | any of the four; `status` is `ok`, `under`, `over` or `under_and_over` |
-| glare | area fraction of bright, colourless pixels (max channel >= 240, saturation <= 0.12) in blobs >= 4 px | `max_fraction` 0.01 (1 %) | fraction > 1 % |
+| glare | area fraction of bright, colourless pixels (max channel >= 240, saturation <= 0.12) in blobs >= 4 px that contain a near-clipped core (a pixel >= 250); optionally only inside `glare_region` | `max_fraction` 0.01 (1 %) | fraction > 1 % |
 | noise | Immerkaer noise sigma in grey levels | `max_noise_sigma` 6.0 | sigma > 6 |
 
 **Tuning.** All limits are parameters. Pass a `QualityThresholds` (directly, or inside an
@@ -348,6 +380,50 @@ for name in ["scene.jpg", "noisy.png", "glare.jpg"]:
     print(name, aik.analyze(name, cfg).summary())
 ```
 
+Valid ranges are checked when the thresholds are built (`InvalidParameterError`):
+`max_blur_score` in (0, 1], where **1.0 turns the blur verdict off** (the score never exceeds
+1; a flat image is still `not_measured`); `max_noise_sigma` finite and > 0 (use 1000 to turn
+the noise verdict off: the estimate of 8-bit data cannot exceed about 426);
+`blur_reblur_sigma` in [0.5, 5]; `analysis_side` and `noise_crop` >= 64.
+
+**White or light-grey subjects and glare.** Glare is "bright, colourless and clipped
+somewhere": a bright region is glare only if it contains a pixel at or above
+`GlareThresholds.min_core_value` (default 250). A correctly exposed light, matte subject
+therefore passes. When the subject itself is clipped, or you want glare judged only where it
+matters, limit the check with `glare_region` (a boolean mask or `(x, y, width, height)` in
+image pixels; the fraction is then relative to the region):
+
+```python
+import numpy as np
+
+import aiimagekit as aik
+from aiimagekit.quality import GlareThresholds
+
+img = aik.load_image("scene.jpg").bgr
+h, w = img.shape[:2]
+
+# 1) Only judge glare on the surface of interest (here the middle of the frame).
+cfg = aik.AnalysisConfig(glare_region=(w // 4, h // 4, w // 2, h // 2))
+ctx = aik.analyze(img, cfg)
+print(ctx.to_dict()["quality"]["glare"]["region"])  # True
+
+# 2) Judge glare everywhere except a white subject you have a mask for.
+subject = np.zeros((h, w), bool)
+subject[100:300, 200:500] = True
+ctx = aik.analyze(img, aik.AnalysisConfig(glare_region=~subject))
+
+# 3) Or only count clipped pixels at all (stricter than the core rule).
+strict_glare = aik.QualityThresholds(glare=GlareThresholds(min_value=249))
+ctx = aik.analyze(img, aik.AnalysisConfig(quality=strict_glare))
+
+# 4) Leave out a region explicitly. The white reference and detected markers (with their
+#    white quiet zone) are left out automatically (exclude_known_from_glare=True).
+ctx = aik.analyze(img, aik.AnalysisConfig(glare_exclude=(0, 0, 120, 80)))
+
+# The rule before D-039 (every bright colourless pixel) is still available:
+legacy = GlareThresholds(min_core_value=None)
+```
+
 The individual checks are available too, for example on a crop:
 
 ```python
@@ -365,6 +441,25 @@ print(assess_glare(crop).fraction.value)
 print(assess_noise(to_gray(crop), max_sigma=6.0).sigma.value)
 ```
 
+**Plain or smooth subjects.** Smooth shading pushes the blur score up even when the photo
+is sharp, because there is no fine detail to judge. Measure blur where sharp content is
+(D-044):
+
+```python
+import aiimagekit as aik
+
+# On the markers (needs marker_layout), or on a region you choose.
+cfg = aik.AnalysisConfig(blur_on_markers=True)  # add marker_layout=... for your layout
+cfg = aik.AnalysisConfig(blur_region=(100, 100, 400, 300))
+# Or report "not measured" when there is too little texture (opt-in; heavy blur is then
+# not_measured too, never pass).
+cfg = aik.AnalysisConfig(quality=aik.QualityThresholds(blur_min_detail_fraction=0.01))
+```
+
+Motion blur (D-048): `quality.blur.motion_likely` and the warning `quality.motion_blur` need a
+failing, directional blur that still has some detail along the blurred direction; blurred
+line textures (no detail along the lines) are not called motion. Per-direction scores are in
+`quality.blur.directions`.
 Motion blur: when the blur check fails and the blur is strongly directional (anisotropy
 > 0.15), `analyze` adds `quality.motion_blur` with the direction (0, 45, 90 or 135 degrees).
 
@@ -471,6 +566,38 @@ print(miss.to_dict()["geometry"]["verdict"], [f.code for f in miss.findings])
 
 A `reprojection_rms_px` above about 1 px suggests bad detections or lens distortion (there is
 no lens-distortion model).
+
+**Regions in plane coordinates.** When the markers give a plane pose, regions can be
+given in the layout's units instead of pixels; they follow the plane from photo to photo
+(D-047):
+
+```python
+from aiimagekit.geometry import PlaneRegion
+
+cfg = aik.AnalysisConfig(
+    marker_layout=layout,
+    white_reference=PlaneRegion.rect(60, 70, 40, 30),  # mm on the plane
+    regions={"sample": PlaneRegion.rect(120, 70, 50, 40)},
+)
+```
+
+Without a pose these regions are not measured (`null` in `color.regions`) and the warning
+`geometry.region_unmapped` names them.
+
+**Detector parameters.** `detect_markers(image, dictionary, settings)` and
+`AnalysisConfig(marker_detector=...)` take a `MarkerDetectorSettings` (D-045). The library's
+default `min_marker_distance_rate` is 0.08 (OpenCV's own default 0.125 drops some markers on
+OpenCV 4.12 and 4.13). Any other OpenCV detector parameter goes through `extra`:
+
+```python
+from aiimagekit.geometry import MarkerDetectorSettings
+
+settings = MarkerDetectorSettings(extra={"adaptiveThreshConstant": 10})
+cfg = aik.AnalysisConfig(marker_layout=layout, marker_detector=settings)
+```
+
+Check a change on your own photos: on synthetic scenes a constant of 10 found fewer small
+markers than the default 7.
 
 ### 4.4 Colour
 
@@ -646,7 +773,7 @@ above 3 or the maximum above 6 (`CalibrationThresholds`). Low-level functions:
 ### 4.5 The VisualContext and its JSON schema
 
 `ctx.to_dict()` is the stable contract (schema id `aiimagekit.visual_context`, version
-`1.3.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
+`1.5.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
 JSON (sorted keys).
 
 ```python
@@ -882,7 +1009,12 @@ RETAKE = {  # codes that, for this application, mean "take the photo again"
     "quality.glare": "Reflections: change the angle.",
     "geometry.no_markers": "Keep all markers in the frame.",
 }
-WARN = {"quality.noise", "geometry.pose_extrapolated", "color.white_balance_unreliable"}
+WARN = {
+    "quality.noise",
+    "geometry.pose_extrapolated",
+    "geometry.pose_inconsistent",
+    "color.white_balance_unreliable",
+}
 REQUIRED = ["blur", "exposure"]  # quality checks that must have been measured
 
 
@@ -931,10 +1063,12 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 | `quality.motion_blur` | warning | blur is strongly directional (only together with `quality.blur`) | retake, hold still |
 | `quality.underexposed` | error | too dark, or shadows crushed | retake with more light |
 | `quality.overexposed` | error | too bright, or highlights clipped | retake, avoid direct light |
-| `quality.glare` | error | specular highlights above the allowed area | change angle; raise `GlareThresholds.min_value` if the subject itself is white |
+| `quality.glare` | error | specular highlights above the allowed area | change angle; if the subject itself is white and clipped, use `glare_region` or raise `GlareThresholds.min_value` |
 | `quality.noise` | warning | noise sigma above limit | accept or retake per use; check blur alongside |
 | `geometry.no_markers` | error | marker layout given, fewer than `min_markers` found | retake with markers in view |
 | `geometry.pose_extrapolated` | warning | pose rests on fewer than `well_supported_markers` (3) | accept with care far from the markers |
+| `geometry.region_unmapped` | warning | a `PlaneRegion` was given but no plane pose was found | those regions are not measured; fix the marker detection first |
+| `geometry.pose_inconsistent` | warning | fewer than half the marker corners fit the pose, or the RMS error over all corners (`reprojection_rms_all_px`) exceeds the inlier threshold (`ransac_px`, 5 % of the marker side, at least 3 px) | lens distortion (wide-angle) or bad detections: do not trust plane measurements; retake from further away |
 | `geometry.no_quad` | warning | quad detection requested, none found | retake or fall back |
 | `color.not_calibrated` | error | chart given but not measurable (no pose, patches unusable) | retake with chart and markers in view |
 | `color.calibration_failed` | error | chart CIEDE2000 after correction above limits | retake; check light and chart values |
@@ -942,7 +1076,7 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 | `color.white_balance_unreliable` | warning | chart-free white balance not applied or flagged | mark a neutral reference surface |
 | `color.cast_estimated` | info | the light has a colour cast (chart-free, relative) | informational |
 | `input.warning` | info | something was changed or assumed while loading (e.g. 16-bit reduced, alpha dropped, bad ICC, only the first of several frames used) | log |
-| `input.identifying_metadata` | info | file carries identifying metadata (e.g. GPS); kinds only | strip before storing or sharing the original |
+| `input.identifying_metadata` | info | file carries identifying metadata (e.g. GPS); kinds only | keep or share a clean copy (`save_clean`) instead of the original |
 
 ## 6. Errors
 
@@ -1013,8 +1147,9 @@ The full list is in `docs/limitations.md`; the essentials:
   sinusoid that never scores above 0.5. Sensor noise counts as detail, so a blurred noisy
   photo can pass: read `noise.sigma` alongside blur. Use the blur verdict on textured
   subjects, or compare frames of the same subject.
-- **Glare means "bright and colourless".** A white object in the scene counts as glare.
-  Raise `GlareThresholds.min_value` or measure on a crop when the subject is white.
+- **Glare means "bright, colourless and clipped somewhere".** A correctly exposed white
+  object passes, but a clipped white surface still counts, and a highlight the camera did not
+  clip is missed. Use `glare_region` or raise `GlareThresholds.min_value` (section 4.2).
 - **Noise** includes some texture: on busy textures it is overestimated.
 - **Geometry has no lens-distortion model.** Wide-angle phone lenses bend lines; expect
   larger reprojection errors. Few markers on one side of the plane extrapolate.
@@ -1028,17 +1163,20 @@ The full list is in `docs/limitations.md`; the essentials:
   `accuracy` = relative.
 - **Absolute colour needs a chart** with reference values from its vendor or a measurement;
   even then, the result is display-referred sRGB, not a spectral measurement.
-- **Formats.** No HEIC/HEIF/AVIF; alpha is dropped (not composited); only the first frame of
-  multi-frame files is analysed.
-- **Metadata** is reported by kind, from standard containers only; the library cannot strip
-  it.
+- **Formats.** No HEIC/HEIF/AVIF (refused even with a decoder plugin installed; decode
+  them yourself and pass the array); alpha is dropped (not composited); only the first
+  frame of multi-frame files is analysed.
+- **Metadata** is reported by kind, from standard containers only. `save_clean` writes a copy
+  with none of it (pixels and colour profile only), re-encoded, 8-bit, first frame only.
 - **Enhancement changes what is measured.** Denoised, white-balanced or exposure-corrected
   images are for display or downstream use; measure colour and judge quality on the
   original. Denoising can hide blur. Non-local means is slow: about 3.5 s per megapixel on
   a 4-core desktop CPU (bilateral about 0.5 s); downscale large images first when they are
   only for display.
-- **Performance.** Roughly 0.3 s for quality checks on a 12 MP image on a desktop CPU; markers,
-  charts and white balance add time. `analyze` is CPU-bound, deterministic and holds no
+- **Performance.** On a 4-core laptop CPU, 12 MP: about 0.5 s for the quality checks on an
+  array, 1.6 s from JPEG bytes, and 8-11 s with chart-free white balance (limitations L12;
+  measure on your hardware with `python tools/benchmark_analyze.py`); markers and charts add
+  time. `analyze` is CPU-bound, deterministic and holds no
   global state: run it in a worker for large uploads; it is safe in threads and processes.
 
 ## 8. FAQ
@@ -1052,8 +1190,11 @@ Probably not: smooth content has no fine detail to judge. Measure blur on a text
 the image, or raise `max_blur_score` for that use case.
 
 **A photo of a white object fails glare.**
-Glare is "bright and colourless", so white surfaces count. Raise `GlareThresholds.min_value`
-(for example to 250) or check glare on a crop that excludes the subject.
+Since D-039 a bright region needs a clipped core (a pixel >= 250) to count, so a correctly
+exposed white or light-grey matte subject passes. If it still fails, the subject is clipped
+somewhere: check `exposure.highlights`, limit glare to the surface of interest or leave the
+subject out with `AnalysisConfig(glare_region=...)` (section 4.2), or raise
+`GlareThresholds.min_value`.
 
 **Do I need a colour chart?**
 No. The default colour path is chart-free white balance (relative). A chart is only needed

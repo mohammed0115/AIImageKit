@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 
 from ..core.exceptions import InvalidParameterError
-from ..core.types import GrayImage, Measurement, Verdict
+from ..core.types import GrayImage, Measurement, Verdict, as_gray
 
 _M = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], dtype=np.float32)
 
@@ -32,7 +32,7 @@ def immerkaer_sigma(
     """Noise standard deviation in grey levels (0-255 scale)."""
     if not 0.0 <= edge_quantile < 1.0:
         raise InvalidParameterError("edge_quantile must be in [0, 1)")
-    g = np.asarray(gray, dtype=np.float32)
+    g = np.asarray(as_gray(gray), dtype=np.float32)
     if g.shape[0] < 3 or g.shape[1] < 3:
         raise InvalidParameterError("image too small for noise estimation")
     resp = np.abs(cv2.filter2D(g, cv2.CV_32F, _M))[1:-1, 1:-1]
