@@ -75,7 +75,7 @@ def handle_upload(uploaded_file) -> dict:
 | per-frame blur / clipped highlights / exposure | `assess_quality` (`blur.score`, `exposure.highlights`, `exposure.mean_luma`) |
 | glare share of a surface | `AnalysisConfig(glare_region=mask_or_rect)` (fraction relative to the region), or `assess_glare` on the rectified surface (`rectify_plane`); `max_fraction` |
 | light, matte subjects without false glare | default since D-039 (a clipped core is needed); see user guide 4.2 |
-| store or forward uploads without GPS / device metadata | `save_clean` / `strip_metadata` (upright, ICC kept) |
+| save or forward uploads without GPS / device metadata | `save_clean` / `strip_metadata` (upright, ICC kept) |
 | CIEDE2000 | `aiimagekit.color.delta_e_2000` |
 | chart calibration with dE limits (optional, OD-B) | `calibrate_from_image` + `CalibrationThresholds` |
 | marker pose / board quad | `detect_markers` + `estimate_plane_pose`, `detect_quad` |

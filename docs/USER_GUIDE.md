@@ -1014,7 +1014,7 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 | `color.white_balance_unreliable` | warning | chart-free white balance not applied or flagged | mark a neutral reference surface |
 | `color.cast_estimated` | info | the light has a colour cast (chart-free, relative) | informational |
 | `input.warning` | info | something was changed or assumed while loading (e.g. 16-bit reduced, alpha dropped, bad ICC, only the first of several frames used) | log |
-| `input.identifying_metadata` | info | file carries identifying metadata (e.g. GPS); kinds only | store or share a clean copy (`save_clean`) instead of the original |
+| `input.identifying_metadata` | info | file carries identifying metadata (e.g. GPS); kinds only | keep or share a clean copy (`save_clean`) instead of the original |
 
 ## 6. Errors
 

@@ -31,7 +31,7 @@ Changed (glare on light, matte subjects, D-039)
   near-clipped core pixel (`GlareThresholds.min_core_value`, default 250). A correctly
   exposed white or light-grey matte subject no longer fails `quality.glare` (reported by a
   downstream consumer: grey squares 200..248 read as ~18 % glare). Every bright pixel
-  connected to a core still counts. `min_core_value=None` restores the previous rule.
+  connected to a core still counts. `min_core_value=None` brings back the previous rule.
 
 Added
 - Glare limited to a region: `assess_glare(region=)`, `assess_quality(glare_region=)`,

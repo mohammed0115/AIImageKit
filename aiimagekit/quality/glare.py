@@ -11,7 +11,7 @@ brighter than a lit matte surface, so the camera clips it. A region counts as gl
 it contains a *core* pixel whose brightest channel is at least ``min_core_value`` (default 250,
 hysteresis as in Canny's edge linking): the whole connected bright region is then counted.
 A white or light-grey matte surface that is correctly exposed (no clipped core) is diffuse,
-not glare. ``min_core_value=None`` restores the pre-D-039 rule (every bright colourless pixel).
+not glare. ``min_core_value=None`` brings back the pre-D-039 rule (every bright colourless pixel).
 
 ``region`` restricts the check to part of the image (the surface of interest, or everything
 except a white subject); the fraction is then relative to the region's pixel count.
