@@ -11,7 +11,7 @@ from .exceptions import (
     ResourceLimitError,
     UnsupportedFormatError,
 )
-from .limits import DEFAULT_FORMATS, LoadLimits
+from .limits import DEFAULT_FORMATS, UNSUPPORTED_FORMATS, LoadLimits
 from .types import (
     BGRImage,
     GrayImage,
@@ -29,6 +29,7 @@ from .types import (
 __all__ = [
     "DEFAULT_FORMATS",
     "ERROR_CODES",
+    "UNSUPPORTED_FORMATS",
     "AIImageKitError",
     "BGRImage",
     "DetectionError",

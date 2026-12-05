@@ -79,8 +79,11 @@ applied by phone cameras outside the chart's range.
 L9. **Quadrilateral detection** expects one dominant object contrasting with its background,
 fully inside the frame (objects touching the border are ignored).
 
-L10. **Formats.** HEIC/HEIF and AVIF (common on iPhones) are refused; add `pillow-heif` later
-if needed. Alpha is dropped, not composited. Only the first frame (index 0) of multi-frame files is
+L10. **Formats.** HEIC/HEIF and AVIF (common on iPhones) are refused by `load_image`, even
+when a Pillow plugin that decodes them is registered, and cannot be put in
+`LoadLimits.allowed_formats` (D-041); a caller who decodes them must pass the upright sRGB
+array itself. Only still-image `ftyp` brands are named HEIF/AVIF; other ISO-BMFF files (MP4,
+QuickTime, 3GP, camera raw) are "unrecognised". Alpha is dropped, not composited. Only the first frame (index 0) of multi-frame files is
 decoded and analysed; files with more than `LoadLimits.max_frames` (default 64) frames are
 refused. The frame limit is not a time limit: there are no cooperative deadlines yet (CORE-03).
 

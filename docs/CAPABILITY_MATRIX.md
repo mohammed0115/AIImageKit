@@ -11,6 +11,7 @@ expectations. Nothing is *verified (real)* yet: no real photos have been evaluat
 | # | Capability | API | Status | Tests (file: count) | Oracle | Limits / notes |
 |---|---|---|---|---|---|---|
 | a1 | Format allow-list (JPEG, PNG, WEBP, TIFF, BMP), refusal names the format | `load_image`, `LoadLimits.allowed_formats` | verified (synthetic) | test_loader: 30 (a1-a4, a6, a7) | hand-built files of known format; GIF/PDF/HEIF magic bytes | HEIC/AVIF refused (no decoder dependency) |
+| a1b | ISO-BMFF sniffing by brand: HEIF only for heic/heix/hevc/hevx/heim/heis/hevm/hevs/mif1/msf1, AVIF for avif/avis, other containers unrecognised; HEIF/AVIF refused even with a registered decoder plugin (D-041) | `sniff_format`, `load_image`, `UNSUPPORTED_FORMATS` | verified (synthetic) | test_iso_bmff: 26 | hand-built `ftyp` boxes (major and compatible brands, box bounds, 160-byte brand lists); real HEIF from pillow-heif and AVIF from Pillow when installed (skipped otherwise) | |
 | a2 | Byte, width, height, pixel-count limits | `LoadLimits` | verified (synthetic) | test_loader | files of known size; limits at +/- 1 | checked before decoding (header) |
 | a3 | Decompression-bomb guard | `LoadLimits.max_pixels` | verified (synthetic) | test_loader | 60-byte PNG declaring 100 000 x 100 000 | |
 | a4 | Corrupt / truncated input -> `ImageLoadError` | `load_image` | verified (synthetic) | test_loader | half a JPEG, bad PNG, empty input | |

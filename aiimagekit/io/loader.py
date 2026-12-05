@@ -25,7 +25,7 @@ import numpy as np
 from PIL import Image, ImageCms, UnidentifiedImageError
 
 from ..core.exceptions import ImageLoadError, ImageTooLargeError, UnsupportedFormatError
-from ..core.limits import LoadLimits
+from ..core.limits import UNSUPPORTED_FORMATS, LoadLimits
 from ..core.types import BGRImage, RGBImage
 
 Source = str | os.PathLike[str] | bytes | bytearray | BinaryIO
@@ -47,13 +47,51 @@ _SIGNATURES: tuple[tuple[int, bytes, str], ...] = (
 )
 
 
+# ISO base media file format (ISO/IEC 14496-12) brands of still-image files. HEIF
+# (ISO/IEC 23008-12): HEVC image brands, and the codec-neutral image/sequence brands
+# mif1/msf1. AVIF (AV1 Image File Format): avif/avis. Anything else in an ``ftyp`` box
+# (isom, mp42, "qt  ", 3gp4, "crx " camera raw, ...) is not an image format we name.
+_HEIF_HEVC_BRANDS = frozenset(
+    {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"}
+)
+_HEIF_GENERIC_BRANDS = frozenset({b"mif1", b"msf1"})
+_AVIF_BRANDS = frozenset({b"avif", b"avis"})
+
+#: Bytes ``load_image`` passes to ``sniff_format`` (enough for an ``ftyp`` box's brand list).
+SNIFF_BYTES = 512
+
+
+def _iso_bmff_format(data: bytes) -> str | None:
+    """HEIF / AVIF from an ``ftyp`` box at offset 0, or None for other ISO-BMFF files.
+
+    The major brand decides when it is a specific image brand; otherwise (a generic major
+    brand such as mif1, or a video brand) the compatible brands are read, within the box.
+    """
+    major = data[8:12]
+    if major in _AVIF_BRANDS:
+        return "AVIF"
+    if major in _HEIF_HEVC_BRANDS:
+        return "HEIF"
+    size = int.from_bytes(data[:4], "big")
+    end = min(size, len(data)) if size >= 16 else len(data)
+    compatible = {data[i : i + 4] for i in range(16, end - 3, 4)}
+    if compatible & _AVIF_BRANDS:
+        return "AVIF"
+    if major in _HEIF_GENERIC_BRANDS or compatible & (_HEIF_HEVC_BRANDS | _HEIF_GENERIC_BRANDS):
+        return "HEIF"
+    return None
+
+
 def sniff_format(data: bytes) -> str | None:
-    """Format name from the first bytes, or None when unrecognised."""
+    """Format name from the first bytes, or None when unrecognised.
+
+    ISO-BMFF files (``ftyp`` box) are named HEIF or AVIF only for still-image brands;
+    MP4, QuickTime, 3GP or camera-raw containers are unrecognised (None).
+    """
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "WEBP"
     if len(data) >= 12 and data[4:8] == b"ftyp":
-        brand = data[8:12]
-        return "AVIF" if brand in (b"avif", b"avis") else "HEIF"
+        return _iso_bmff_format(data)
     for offset, magic, name in _SIGNATURES:
         if data[offset : offset + len(magic)] == magic:
             return name
@@ -404,9 +442,15 @@ def load_image(
     """
     lim = limits or LoadLimits()
     data = _read_bounded(source, lim)
-    fmt = sniff_format(data[:64])
+    fmt = sniff_format(data[:SNIFF_BYTES])
     if fmt is None:
         raise UnsupportedFormatError("unrecognised image format")
+    if fmt in UNSUPPORTED_FORMATS:
+        # Refused even when a decoder plugin is registered (pillow_heif.register_heif_opener,
+        # Pillow's AVIF plugin): its orientation and colour handling is not validated (D-041).
+        raise UnsupportedFormatError(
+            f"format {fmt} is not supported (D-041): decode it yourself and pass the pixel array"
+        )
     if fmt not in lim.allowed_formats:
         raise UnsupportedFormatError(f"format {fmt} is not allowed")
     notes: list[str] = []

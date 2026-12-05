@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Fixed (ISO-BMFF sniffing and HEIF/AVIF refusal, D-041)
+- `sniff_format` named every non-AVIF ISO-BMFF file "HEIF". HEIF is now reported only for
+  still-image brands (heic, heix, hevc, hevx, heim, heis, hevm, hevs, mif1, msf1; major or
+  compatible), AVIF for avif/avis; MP4, QuickTime, 3GP, camera raw and other `ftyp` files are
+  unrecognised. The loader sniffs 512 bytes (was 64) so long brand lists are read.
+- **Behaviour change:** HEIF and AVIF are refused by `load_image` even when a decoder plugin
+  is registered (`pillow_heif.register_heif_opener()`, Pillow's AVIF plugin), and
+  `LoadLimits(allowed_formats=...)` containing either raises `InvalidParameterError`
+  (`aiimagekit.core.UNSUPPORTED_FORMATS`). Decode such files yourself and pass the array.
+
 Changed (glare on light, matte subjects, D-039)
 - **Behaviour change:** a bright colourless region counts as glare only if it contains a
   near-clipped core pixel (`GlareThresholds.min_core_value`, default 250). A correctly

@@ -95,6 +95,13 @@ Requirements and notes:
 - **HEIC / HEIF and AVIF are not supported** (common on iPhones). Convert to JPEG or PNG
   before calling the library (for example with the phone's "most compatible" camera setting,
   or a server-side converter). Accepted formats: JPEG, PNG, WebP, TIFF, BMP.
+  `load_image` refuses HEIF and AVIF even when a decoder plugin is registered
+  (`pillow_heif.register_heif_opener()`, or Pillow's own AVIF support), and
+  `LoadLimits(allowed_formats=...)` cannot include them (D-041): those plugins handle EXIF
+  orientation and colour themselves (pillow-heif rotates the pixels and does not convert
+  nclx-only colour to sRGB), so the library could not vouch for orientation, colour or the
+  metadata record. If you must accept them, decode them yourself, make the pixels upright
+  and sRGB, and pass the uint8 BGR array to `aik.analyze(array)`.
 
 Check the install:
 
@@ -1072,8 +1079,9 @@ The full list is in `docs/limitations.md`; the essentials:
   `accuracy` = relative.
 - **Absolute colour needs a chart** with reference values from its vendor or a measurement;
   even then, the result is display-referred sRGB, not a spectral measurement.
-- **Formats.** No HEIC/HEIF/AVIF; alpha is dropped (not composited); only the first frame of
-  multi-frame files is analysed.
+- **Formats.** No HEIC/HEIF/AVIF (refused even with a decoder plugin installed; decode
+  them yourself and pass the array); alpha is dropped (not composited); only the first
+  frame of multi-frame files is analysed.
 - **Metadata** is reported by kind, from standard containers only; the library cannot strip
   it.
 - **Enhancement changes what is measured.** Denoised, white-balanced or exposure-corrected
