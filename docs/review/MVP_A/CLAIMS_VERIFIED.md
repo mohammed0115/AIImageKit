@@ -36,3 +36,18 @@ The tree under review is `dc627f8`. An earlier pass on `18c665e` is called out w
 | Error codes | VERIFIED | `ERROR_CODES` maps the eight stable codes to the exception classes. Limit errors carry `limit_name`, `limit_value`, `observed_value` and `unit`. |
 | Layering | VERIFIED | An independent AST scan of `core`, `io`, `quality`, `geometry`, `context` and `color` finds no import of a layer above the one allowed for that package. |
 | Licence | VERIFIED | `LICENSE` is the Apache License 2.0 text and `pyproject.toml` says `Apache-2.0`. |
+
+## W2 re-check on 2b23470
+
+The rows above are the first review, on `dc627f8`. These rows are the re-check of the blur fix and the chart-free colour path.
+
+| id | verdict | observation |
+|---|---|---|
+| RVI-001 re-check | VERIFIED | On the original 4 px diagonal stripes, the score no longer falls through the pass line. Sigma 0 is 0.013 pass, 0.75 is 0.689 fail, and sigma 3 through 8 stay at 0.996–1.0 fail. Laplacian variance falls from 270825 to 6. The same shape holds for an 8 px checker, blocks, noise, a 1/f field, 30 % contrast, and a uint16 copy of the noise. |
+| L1 3 px checker | VERIFIED | A true 3 px checkerboard (256 px) fails at sigma 0.75 (0.512), passes at sigma 1–1.75 (0.378–0.464), and fails from sigma 2 (0.644, then 1.0, then not measured). That matches the published curve. A period-6 sinusoid also crosses the 0.5 line more than once; L1 already says a period of 6 px cannot score above 0.5. |
+| Illuminant, diagonal light | VERIFIED | Four grey-mean scenes under known lights: grey-world angular error 0.001–0.003 deg, shades-of-grey 0.04–0.09, white-patch 0–0.35. With a real white patch, white-patch error is 0.173 deg. A hand angular-error formula is the oracle. |
+| Illuminant, flags | VERIFIED | One colour fails `chroma_spread` and is not applied. Forcing it applies a result whose note says it is not colorimetric. A third of the pixels clipped fails the clip limit (0.312). A green field plus a white patch leaves grey-world 25.4 deg off while that method's own check still passes; `analyze` reports method spread 44 deg and a disagreement warning. |
+| White balance | VERIFIED | A marked neutral region comes back with residual chroma 0 under both von Kries and Bradford. On a warm page the two adaptations differ by 44 code values. A hand Bradford matrix and a hand von Kries diagonal match `correction_matrix` with gap 0. A Bradford D65-to-A scene is recovered by grey-world to 0.001 deg. |
+| Context accuracy | VERIFIED | Default `analyze` says `uncorrected`. With white balance applied to regions it says `relative`, and the note does not claim colorimetric accuracy. Schema version is 1.2.0. `accuracy` is not required, and a document without it still validates. |
+| Colour edges | VERIFIED | uint16 grey-world error is 0. A 4×4 image and a 4-channel array raise `InvalidImageError`. A reference rectangle that misses the image raises `InvalidParameterError` (0 pixels). Estimates that are returned are finite. |
+| Chart arm of accuracy | PARTIAL | `color.accuracy` becomes `chart` only when a chart correction exists. No chart was rendered in this pass. |
