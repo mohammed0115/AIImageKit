@@ -9,17 +9,21 @@ measure colour and judge quality on the *original* image, not on the enhanced on
 from ._common import MEASURE_ON_ORIGINAL_NOTE, EnhanceResult, EnhanceStep, ImageStats, measure
 from .denoise import DenoiseMethod, denoise
 from .exposure import DEFAULT_TARGET_MEAN, ExposureMethod, correct_exposure, solve_gamma
+from .pipeline import ORDER, StepSpec, enhance
 
 __all__ = [
     "DEFAULT_TARGET_MEAN",
     "MEASURE_ON_ORIGINAL_NOTE",
+    "ORDER",
     "DenoiseMethod",
     "EnhanceResult",
     "EnhanceStep",
     "ExposureMethod",
     "ImageStats",
+    "StepSpec",
     "correct_exposure",
     "denoise",
+    "enhance",
     "measure",
     "solve_gamma",
 ]

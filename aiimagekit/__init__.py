@@ -11,7 +11,8 @@ Quick start::
 Errors derive from ``AIImageKitError``; ``ERROR_CODES`` maps each stable code to its class.
 
 Subpackages: ``core`` (errors, limits, types), ``io`` (safe loading), ``quality``,
-``geometry``, ``color``, ``context`` (result schema).
+``geometry``, ``color``, ``context`` (result schema), ``enhance`` (denoise, exposure
+correction; for display, never measured on: ``from aiimagekit.enhance import enhance``).
 """
 
 from ._version import __version__
