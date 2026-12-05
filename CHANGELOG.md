@@ -30,6 +30,12 @@ Added (batch 2: plane-coordinate regions, D-047)
   through the plane pose; new WARNING finding `geometry.region_unmapped` when no pose is
   found (those regions are then not measured; colour region entries are `null`).
 
+Documentation (batch 2)
+- `tools/benchmark_analyze.py`: reproducible timing of `analyze` on generated 12 MP (or any
+  size) images, from an array or JPEG bytes, with the environment printed. The informal
+  "~0.34 s per 12 MP" figure is withdrawn and replaced by measured numbers (limitations L12):
+  0.50 s quality only from an array, 1.56 s from JPEG, 7.7-10.7 s with white balance (AIK-11).
+
 Fixed (batch 2)
 - `quality.motion_blur` was raised for blurred directional textures (lines, fibres). It now
   needs detail left along the blurred direction (`BlurReport.motion_likely`, D-048); the

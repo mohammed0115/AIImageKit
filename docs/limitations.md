@@ -106,8 +106,17 @@ refused. The frame limit is not a time limit: there are no cooperative deadlines
 L11. **Validator** `validate_context` checks structure and enums, not every nested type; use a
 full JSON Schema validator with `docs/visual_context.schema.json` if stricter checks are needed.
 
-L12. **Performance** is measured only roughly: `analyze` on a 12 MP array took ~0.34 s on the
-development machine (quality only). Chart calibration and marker detection add work.
+L12. **Performance** (re-measured with `tools/benchmark_analyze.py`, AIK-11). The earlier
+"~0.34 s per 12 MP" figure was informal and did not reproduce for a downstream consumer;
+it is withdrawn. On a shared 4-core x86_64 laptop CPU (load average ~5 from other work,
+Python 3.12, numpy 2.5, OpenCV 4.13, Pillow 13), 12 MP generated texture, median of 3-5 runs:
+- quality only, array input: 0.50 s with 4 OpenCV threads, 0.78 s with 1 thread;
+- quality only, JPEG q90 bytes (decode, EXIF, ICC included): 1.56 s;
+- with chart-free white balance (`WhiteBalanceSettings()`, all methods compared, correction
+  at full resolution): 7.7 s from an array, 10.7 s from JPEG. White balance dominates; use
+  it only where needed.
+Numbers depend on the CPU, the thread count and the load; run the script on your own
+hardware. Marker detection, quads and chart calibration add work and are not in these figures.
 
 L13. **Metadata presence is tag-based.** `metadata_present` reports kinds from known EXIF tags,
 the GPS IFD pointer, XMP/IPTC/comment blocks in their standard containers (JPEG APP1/APP13/COM,

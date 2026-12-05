@@ -1173,8 +1173,10 @@ The full list is in `docs/limitations.md`; the essentials:
   original. Denoising can hide blur. Non-local means is slow: about 3.5 s per megapixel on
   a 4-core desktop CPU (bilateral about 0.5 s); downscale large images first when they are
   only for display.
-- **Performance.** Roughly 0.3 s for quality checks on a 12 MP image on a desktop CPU; markers,
-  charts and white balance add time. `analyze` is CPU-bound, deterministic and holds no
+- **Performance.** On a 4-core laptop CPU, 12 MP: about 0.5 s for the quality checks on an
+  array, 1.6 s from JPEG bytes, and 8-11 s with chart-free white balance (limitations L12;
+  measure on your hardware with `python tools/benchmark_analyze.py`); markers and charts add
+  time. `analyze` is CPU-bound, deterministic and holds no
   global state: run it in a worker for large uploads; it is safe in threads and processes.
 
 ## 8. FAQ
