@@ -1,0 +1,958 @@
+# AIImageKit user guide
+
+A practical, task-oriented guide for developers who are new to AIImageKit. Every Python
+snippet in this guide runs as shown (Python 3.12, AIImageKit 0.1.0a1) on the small sample
+images generated in [Sample images used in this guide](#sample-images-used-in-this-guide).
+
+Contents
+
+1. [What AIImageKit is, and is not](#1-what-aiimagekit-is-and-is-not)
+2. [Install](#2-install)
+3. [Quick start](#3-quick-start)
+4. [Task recipes](#4-task-recipes)
+   - [Sample images used in this guide](#sample-images-used-in-this-guide)
+   - [4.1 Load images safely and set limits](#41-load-images-safely-and-set-limits)
+   - [4.2 Check image quality and tune thresholds](#42-check-image-quality-and-tune-thresholds)
+   - [4.3 Geometry: markers, plane pose, quads, rectification, pixels per mm](#43-geometry-markers-plane-pose-quads-rectification-pixels-per-mm)
+   - [4.4 Colour](#44-colour)
+   - [4.5 The VisualContext and its JSON schema](#45-the-visualcontext-and-its-json-schema)
+   - [4.6 Evaluate a folder of your own photos](#46-evaluate-a-folder-of-your-own-photos)
+5. [Deciding accept or retake](#5-deciding-accept-or-retake)
+6. [Errors](#6-errors)
+7. [Accuracy and limits in plain words](#7-accuracy-and-limits-in-plain-words)
+8. [FAQ](#8-faq)
+
+---
+
+## 1. What AIImageKit is, and is not
+
+AIImageKit is a general-purpose Python library (Apache-2.0) that turns one image into one
+structured, versioned result. It does four things:
+
+- **Safe loading**: a format allow-list, size and pixel limits checked before decoding, a
+  decompression-bomb guard, EXIF orientation, ICC profile to sRGB, and metadata *presence*
+  flags (for example "this file carries GPS"), never the metadata values.
+- **Quality checks**: blur (with a motion direction hint), exposure, glare (specular
+  highlights) and noise, each with a number, the limit it was judged against and a verdict.
+- **Geometry**: ArUco marker detection, the pose of a flat plane from a known marker layout,
+  dominant quadrilateral detection, perspective rectification, and image pixels per plane
+  unit (for example pixels per millimetre).
+- **Colour**: sRGB / CIELAB conversion, CIEDE2000, the colour of a region, a white-reference
+  check, chart-free illuminant estimation and white balance, and optional colour-chart
+  correction when you have a chart with known reference values.
+
+All of it is summarised by `aiimagekit.analyze()` in a `VisualContext`: verdicts, findings
+with stable codes, and every measurement, serialisable to JSON for storage, logs or an AI
+agent.
+
+It is **not**:
+
+- a business-rules engine. It reports what it measured; your application decides what that
+  means (accept, retake, warn) and owns the user-facing messages;
+- a trained ML model, an object detector, OCR or a face detector;
+- a network service. It makes no network calls; your images never leave your process;
+- an image editor or saver. It does not write files and cannot strip metadata (no save API
+  yet);
+- a colorimetric instrument without a chart. Chart-free colour is *relative* (it removes a
+  colour cast), not absolute;
+- validated on real photographs yet. Every number so far comes from synthetic images with
+  known ground truth; default thresholds are provisional. See [section 7](#7-accuracy-and-limits-in-plain-words).
+
+## 2. Install
+
+AIImageKit is not on PyPI yet. Install it from GitHub, pinned to a commit:
+
+```bash
+pip install "aiimagekit @ git+https://github.com/mohammed0115/AIImageKit.git@dd684af4f43a2339dfc22c7cc461c2153ae223cb"
+```
+
+A release tag will follow; switch the pin from the commit SHA to the tag once it exists. In a
+`pyproject.toml`:
+
+```toml
+dependencies = [
+    "aiimagekit @ git+https://github.com/mohammed0115/AIImageKit.git@dd684af4f43a2339dfc22c7cc461c2153ae223cb",
+]
+```
+
+Requirements and notes:
+
+- **Python 3.11 to 3.13.**
+- Dependencies: `numpy>=2,<3`, `pillow>=11,<14` and `opencv-python-headless>=4.12.0.88,<4.13`.
+- **OpenCV**: the library depends on `opencv-python-headless`. Do **not** install
+  `opencv-python` (or `opencv-contrib-python`) in the same environment: the packages share
+  the `cv2` module, overwrite each other's files and break in confusing ways. If your project
+  already pins another OpenCV build, align on the headless one first.
+- **HEIC / HEIF and AVIF are not supported** (common on iPhones). Convert to JPEG or PNG
+  before calling the library (for example with the phone's "most compatible" camera setting,
+  or a server-side converter). Accepted formats: JPEG, PNG, WebP, TIFF, BMP.
+
+Check the install:
+
+```python
+import aiimagekit as aik
+
+print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.2.0
+```
+
+## 3. Quick start
+
+```python
+import cv2
+import numpy as np
+
+import aiimagekit as aik
+
+# Any photo works; here we draw one so the snippet is self-contained.
+rng = np.random.default_rng(7)
+small = rng.integers(60, 200, (75, 100, 3), dtype=np.uint8)
+img = cv2.resize(small, (800, 600), interpolation=cv2.INTER_NEAREST)
+cv2.imwrite("quick.jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+
+ctx = aik.analyze("quick.jpg")  # a path, bytes, a binary stream or a uint8 BGR array
+
+print(ctx.verdict)  # Verdict.PASS / FAIL / NOT_MEASURED (the worst of all checks run)
+print(ctx.summary())  # one English line for logs: "Verdict pass: no problems found."
+
+for f in ctx.findings:  # what is wrong, with stable codes
+    print(f.code, f.severity.value, f.message)
+
+d = ctx.to_dict()  # JSON-ready; this dict is the stable contract
+blur = d["quality"]["blur"]
+print(blur["verdict"], blur["score"]["value"], blur["score"]["limit"])
+print(d["quality"]["exposure"]["mean_luma"], d["quality"]["noise"]["sigma"]["value"])
+print(d["image"]["width"], d["image"]["height"], d["image"]["source"]["source_format"])
+```
+
+What you get back:
+
+| Part | Meaning |
+|---|---|
+| `ctx.verdict` | `pass`, `fail` or `not_measured`: the worst verdict of every check that ran (`fail` beats `not_measured` beats `pass`) |
+| `ctx.findings` | tuple of `Finding(code, severity, message)`; codes are stable, messages are English diagnostics (not UI text) |
+| `d["quality"]` | `blur`, `exposure`, `glare`, `noise`, each with its own `verdict` and measurements `{name, value, limit, comparison, unit, verdict}`; `failing` lists checks that did not pass |
+| `d["geometry"]` | markers, plane pose and quad, when requested |
+| `d["color"]` | white reference, white balance, chart calibration and region colours, when requested; `accuracy` says `chart`, `relative` or `uncorrected` |
+| `d["image"]` | size and a record of loading (format, orientation, ICC, frames, metadata presence, warnings) |
+
+Do not decide on `ctx.verdict` alone; read [section 5](#5-deciding-accept-or-retake).
+
+## 4. Task recipes
+
+### Sample images used in this guide
+
+Run this once in an empty folder. It draws every image the recipes below use: a textured
+scene, blurred / dark / glare / noisy variants, a board with four ArUco markers seen in
+perspective, a scene under warm light with a sheet of white paper, a JPEG with a GPS block
+and a 5-page TIFF.
+
+```python
+# make_samples.py
+import cv2
+import numpy as np
+from PIL import Image
+
+from aiimagekit.color import srgb_decode_u8, srgb_encode
+from aiimagekit.geometry import render_marker
+
+rng = np.random.default_rng(7)
+
+
+def textured_scene(h: int = 600, w: int = 800) -> np.ndarray:
+    small = rng.integers(60, 200, (h // 8, w // 8, 3), dtype=np.uint8)
+    img = cv2.resize(small, (w, h), interpolation=cv2.INTER_NEAREST)
+    for _ in range(40):
+        centre = (int(rng.integers(0, w)), int(rng.integers(0, h)))
+        colour = tuple(int(c) for c in rng.integers(30, 220, 3))
+        cv2.circle(img, centre, int(rng.integers(5, 40)), colour, -1, cv2.LINE_AA)
+    return img
+
+
+scene = textured_scene()
+cv2.imwrite("scene.jpg", scene, [cv2.IMWRITE_JPEG_QUALITY, 95])
+cv2.imwrite("blurred.jpg", cv2.GaussianBlur(scene, (0, 0), 3))
+cv2.imwrite("dark.jpg", (scene * 0.2).astype(np.uint8))
+glare = scene.copy()
+cv2.circle(glare, (400, 300), 60, (255, 255, 255), -1)
+cv2.imwrite("glare.jpg", glare)
+noisy = np.clip(scene + rng.normal(0, 12, scene.shape), 0, 255).astype(np.uint8)
+cv2.imwrite("noisy.png", noisy)
+
+# A flat board, 240 x 180 mm, with 30 mm markers (ids 0-3) centred 25 mm from each corner,
+# drawn at 4 px/mm and then seen in perspective.
+PX = 4
+board = np.full((180 * PX, 240 * PX, 3), 235, np.uint8)
+centres = {0: (25, 25), 1: (215, 25), 2: (215, 155), 3: (25, 155)}
+for marker_id, (cx, cy) in centres.items():
+    x0, y0 = (cx - 15) * PX, (cy - 15) * PX
+    board[y0 : y0 + 30 * PX, x0 : x0 + 30 * PX] = render_marker(marker_id, 30 * PX)[:, :, None]
+board[80 * PX : 100 * PX, 110 * PX : 130 * PX] = (40, 90, 200)  # a 20 mm colour sample
+flat_corners = np.float32([[0, 0], [240 * PX, 0], [240 * PX, 180 * PX], [0, 180 * PX]])
+photo_corners = np.float32([[120, 90], [880, 140], [840, 700], [160, 660]])
+warp = cv2.getPerspectiveTransform(flat_corners, photo_corners)
+cv2.imwrite("board.png", cv2.warpPerspective(board, warp, (1000, 800), borderValue=(60, 60, 60)))
+
+# The textured scene with white paper (x 40-200, y 40-160) and a uniform sample patch
+# (x 400-480, y 300-380), lit by a warm light: linear R, G, B scaled by 1.0, 0.85, 0.6.
+warm = scene.copy()
+warm[40:160, 40:200] = 240
+warm[300:380, 400:480] = (90, 140, 160)
+linear = srgb_decode_u8(warm[..., ::-1]) * np.array([1.0, 0.85, 0.6])
+warm = np.round(srgb_encode(np.clip(linear, 0, 1))[..., ::-1] * 255).astype(np.uint8)
+cv2.imwrite("warm.png", warm)
+
+# A JPEG carrying a camera model and a GPS block (fake values).
+exif = Image.Exif()
+exif[0x0110] = "Example camera"
+gps = exif.get_ifd(0x8825)
+gps[1], gps[2] = "N", (1.0, 2.0, 3.0)
+Image.fromarray(scene[:, :, ::-1]).save("gps.jpg", exif=exif)
+
+# A 5-page TIFF.
+pages = [Image.new("RGB", (64, 64), (i * 40, 80, 120)) for i in range(5)]
+pages[0].save("pages.tif", save_all=True, append_images=pages[1:])
+print("samples written")
+```
+
+Images from OpenCV are **BGR**, `uint8`. Every function that takes an array expects that
+(grey `H x W` is accepted too); `LoadedImage.rgb` gives you an RGB copy when you need one.
+
+### 4.1 Load images safely and set limits
+
+`aik.load_image()` (and `aik.analyze()`, which calls it) never hands untrusted bytes to a
+decoder before checking them: the format is sniffed from magic bytes and must be on the
+allow-list, then the byte size, width, height, pixel count and frame count are checked from
+the header, and again after decoding.
+
+```python
+import aiimagekit as aik
+
+limits = aik.LoadLimits(
+    max_bytes=25 * 1024 * 1024,  # file size
+    max_width=8000,
+    max_height=8000,
+    max_pixels=40_000_000,  # also the decompression-bomb guard
+    max_frames=8,  # multi-page TIFF, animated WebP/PNG: more frames are refused
+    allowed_formats=frozenset({"JPEG", "PNG", "WEBP"}),
+)
+
+img = aik.load_image("scene.jpg", limits)
+print(img.bgr.shape, img.bgr.dtype)  # (600, 800, 3) uint8, always BGR
+print(img.source_format, img.size, img.exif_orientation, img.orientation_applied)
+print(img.icc_profile_present, img.converted_to_srgb, img.warnings)
+
+# Bytes and binary streams work the same way (for example an uploaded file object).
+with open("scene.jpg", "rb") as fh:
+    print(aik.load_image(fh, limits).size)
+data = open("scene.jpg", "rb").read()
+print(aik.load_image(data, limits).size)
+
+# Reuse the limits in analyze().
+ctx = aik.analyze("scene.jpg", aik.AnalysisConfig(limits=limits))
+print(ctx.to_dict()["image"]["source"]["source_format"])
+```
+
+Defaults (`aik.LoadLimits()`): 64 MiB, 12 000 x 12 000 px, 50 MP, 64 frames, formats JPEG,
+PNG, WEBP, TIFF, BMP. Load options: `apply_exif_orientation=True` (rotate to upright) and
+`convert_to_srgb=True` (apply an embedded ICC profile).
+
+**Multi-frame files.** Only the first frame is decoded and analysed. `n_frames` reports the
+count; a file with more than `max_frames` frames is refused before any frame is decoded:
+
+```python
+import aiimagekit as aik
+
+tif = aik.load_image("pages.tif")
+print(tif.n_frames, tif.frame_index)  # 5 0  (frame 0 is the one analysed)
+
+try:
+    aik.load_image("pages.tif", aik.LoadLimits(max_frames=3))
+except aik.ImageTooLargeError as exc:
+    print(exc.code, exc.limit_name, exc.limit_value)  # limit.image_too_large max_frames 3
+```
+
+**Metadata and GPS presence.** The loader reports which *kinds* of metadata a file carries.
+It never reads coordinates, serial numbers or names into any output.
+
+```python
+import aiimagekit as aik
+from aiimagekit.io import IDENTIFYING_METADATA, METADATA_KINDS
+
+img = aik.load_image("gps.jpg")
+print(sorted(img.metadata_present))  # ['device', 'exif', 'gps']
+print(img.gps_present)  # True
+print(sorted(img.identifying_metadata))  # ['gps']  (kinds that can identify a person/place/device)
+print(sorted(IDENTIFYING_METADATA))
+print(len(METADATA_KINDS), "kinds can be reported")
+
+ctx = aik.analyze("gps.jpg")
+print([f.code for f in ctx.findings if f.code.startswith("input.")])
+# ['input.identifying_metadata']  (severity info)
+```
+
+The library cannot strip metadata. If you store or forward the original file and
+`gps_present` is true, strip it with your own tooling first.
+
+### 4.2 Check image quality and tune thresholds
+
+`aik.analyze()` always runs the four quality checks. To run only them, use
+`aik.assess_quality()` on a BGR array:
+
+```python
+import cv2
+
+import aiimagekit as aik
+
+for name in ["scene.jpg", "blurred.jpg", "dark.jpg", "glare.jpg", "noisy.png"]:
+    q = aik.assess_quality(cv2.imread(name))
+    print(f"{name:12} {q.verdict.value:5} failing={q.failing()}")
+    print(
+        f"  blur score {q.blur.score.value:.2f} (limit {q.blur.score.limit}),"
+        f" mean luma {q.exposure.mean_luma:.0f} status {q.exposure.status.value},"
+        f" glare {100 * q.glare.fraction.value:.2f}% in {q.glare.n_regions} region(s),"
+        f" noise sigma {q.noise.sigma.value:.1f}"
+    )
+```
+
+What each check measures (all on a copy shrunk to `analysis_side` = 1024 px long side,
+except noise, which uses a full-resolution centre crop):
+
+| Check | Measurement | Default limit | Fails when |
+|---|---|---|---|
+| blur | re-blur score, 0 = sharp, 1 = blurred; `worst_direction_deg` and `anisotropy` hint at motion | `max_blur_score` 0.5 | score > 0.5; a flat image (no structure) is `not_measured` |
+| exposure | mean luma; fraction of crushed shadows (all channels <= 5) and clipped highlights (any channel >= 250) | mean 50..205, shadows <= 5 %, highlights <= 2 % | any of the four; `status` is `ok`, `under`, `over` or `under_and_over` |
+| glare | area fraction of bright, colourless pixels (max channel >= 240, saturation <= 0.12) in blobs >= 4 px | `max_fraction` 0.01 (1 %) | fraction > 1 % |
+| noise | Immerkaer noise sigma in grey levels | `max_noise_sigma` 6.0 | sigma > 6 |
+
+**Tuning.** All limits are parameters. Pass a `QualityThresholds` (directly, or inside an
+`AnalysisConfig`):
+
+```python
+import aiimagekit as aik
+from aiimagekit.quality import ExposureThresholds, GlareThresholds
+
+strict = aik.QualityThresholds(
+    max_blur_score=0.4,  # stricter on blur
+    max_noise_sigma=8.0,  # more tolerant of noise
+    exposure=ExposureThresholds(min_mean_luma=60, max_highlight_fraction=0.01),
+    glare=GlareThresholds(min_value=250, max_fraction=0.02),  # white subject: raise min_value
+)
+cfg = aik.AnalysisConfig(quality=strict)
+for name in ["scene.jpg", "noisy.png", "glare.jpg"]:
+    print(name, aik.analyze(name, cfg).summary())
+```
+
+The individual checks are available too, for example on a crop:
+
+```python
+import cv2
+
+from aiimagekit.core import to_gray
+from aiimagekit.quality import assess_blur, assess_exposure, assess_glare, assess_noise
+
+img = cv2.imread("blurred.jpg")
+crop = img[100:400, 200:600]
+blur = assess_blur(to_gray(crop), max_score=0.5)
+print(blur.verdict.value, round(blur.score.value, 3), blur.worst_direction_deg, blur.anisotropy)
+print(assess_exposure(crop).status.value)
+print(assess_glare(crop).fraction.value)
+print(assess_noise(to_gray(crop), max_sigma=6.0).sigma.value)
+```
+
+Motion blur: when the blur check fails and the blur is strongly directional (anisotropy
+> 0.15), `analyze` adds `quality.motion_blur` with the direction (0, 45, 90 or 135 degrees).
+
+### 4.3 Geometry: markers, plane pose, quads, rectification, pixels per mm
+
+**ArUco markers and plane pose.** Describe where each marker sits on your flat plane, in any
+unit you like (millimetres below); `estimate_plane_pose` fits the plane-to-image homography
+from every detected corner.
+
+```python
+import cv2
+import numpy as np
+
+import aiimagekit as aik
+from aiimagekit.geometry import apply_homography, detect_markers, estimate_plane_pose, local_scale
+
+layout = aik.MarkerLayout.from_centres(
+    {0: (25, 25), 1: (215, 25), 2: (215, 155), 3: (25, 155)},  # marker centres, mm
+    side=30,  # marker side, mm (black square, without the white quiet zone)
+    dictionary="4X4_50",  # also 4X4_100, 5X5_100, 6X6_250, ARUCO_ORIGINAL
+)
+img = cv2.imread("board.png")
+found = detect_markers(img, layout.dictionary)
+print([m.marker_id for m in found])  # [0, 1, 2, 3]
+
+pose = estimate_plane_pose(found, layout, min_markers=2)
+assert pose is not None, "too few markers"
+print(f"rms {pose.rms_px:.2f} px, max {pose.max_px:.2f} px, markers {pose.marker_ids}")
+
+# Pixels per millimetre at a point on the board (it changes across a tilted plane).
+print(local_scale(pose.plane_to_image, [[120, 90], [25, 25], [215, 155]]))
+
+# Map between plane (mm) and image (px).
+print(apply_homography(pose.plane_to_image, [[120, 90]]))  # board centre in the image
+image_to_plane = np.linalg.inv(pose.plane_to_image)
+a, b = apply_homography(image_to_plane, [[300, 300], [700, 320]])
+print(f"distance between the two image points on the board: {np.linalg.norm(a - b):.1f} mm")
+```
+
+To print your own markers, `render_marker(marker_id, side_px)` returns the bitmap; leave a
+white margin around each marker. Arrange at least three markers spread over the plane: with
+two on one side, far parts of the plane are extrapolated (`geometry.pose_extrapolated`).
+
+**Rectification** (fronto-parallel view of part of the plane, at a resolution you choose):
+
+```python
+import cv2
+
+import aiimagekit as aik
+from aiimagekit.geometry import detect_markers, estimate_plane_pose, rectify_plane
+
+layout = aik.MarkerLayout.from_centres(
+    {0: (25, 25), 1: (215, 25), 2: (215, 155), 3: (25, 155)}, side=30
+)
+img = cv2.imread("board.png")
+pose = estimate_plane_pose(detect_markers(img), layout)
+# region = (x0, y0, x1, y1) in plane units; 5 px per mm -> 1200 x 900 px output
+flat = rectify_plane(img, pose.plane_to_image, (0, 0, 240, 180), px_per_unit=5)
+print(flat.shape)  # (900, 1200, 3)
+sample = flat[80 * 5 : 100 * 5, 110 * 5 : 130 * 5]  # the 20 mm patch at (110..130, 80..100) mm
+print(sample.reshape(-1, 3).mean(axis=0).round())  # BGR close to (40, 90, 200)
+cv2.imwrite("board_flat.png", flat)
+```
+
+**Quadrilateral detection without markers** (one dominant object contrasting with its
+background, fully inside the frame):
+
+```python
+import cv2
+
+from aiimagekit.geometry import detect_quad, rectify_quad
+
+img = cv2.imread("board.png")
+quad = detect_quad(img, min_area_fraction=0.05)
+if quad is None:
+    print("no quadrilateral found")
+else:
+    print(quad.corners.round(1))  # TL, TR, BR, BL in image px
+    print(round(quad.area_fraction, 3), quad.refined)
+    # Without markers the real size is unknown: choose the output size (here 4:3).
+    flat = rectify_quad(img, quad.corners, width=960, height=720)
+    print(flat.shape)
+```
+
+**The same in `analyze()`**:
+
+```python
+import aiimagekit as aik
+
+layout = aik.MarkerLayout.from_centres(
+    {0: (25, 25), 1: (215, 25), 2: (215, 155), 3: (25, 155)}, side=30
+)
+ctx = aik.analyze("board.png", aik.AnalysisConfig(marker_layout=layout, detect_quad=True))
+geo = ctx.to_dict()["geometry"]
+print(geo["verdict"], geo["requested"])
+pp = geo["plane_pose"]
+print(pp["marker_ids"], pp["reprojection_rms_px"], pp["px_per_unit_at_image_centre"])
+print(geo["quad"]["corners"])
+
+# A photo without the markers: not_measured plus an ERROR finding.
+miss = aik.analyze("scene.jpg", aik.AnalysisConfig(marker_layout=layout))
+print(miss.to_dict()["geometry"]["verdict"], [f.code for f in miss.findings])
+```
+
+A `reprojection_rms_px` above about 1 px suggests bad detections or lens distortion (there is
+no lens-distortion model).
+
+### 4.4 Colour
+
+#### sRGB, Lab and CIEDE2000
+
+```python
+import numpy as np
+
+import aiimagekit as aik
+from aiimagekit.color import bgr_u8_to_lab, delta_e_76, lab_to_bgr_u8, lab_to_hex
+
+bgr = np.array([[40, 90, 200], [44, 92, 196]], dtype=np.uint8)  # two similar oranges, BGR
+lab = bgr_u8_to_lab(bgr)  # D65 CIELAB, assumes sRGB input
+print(lab.round(2))
+print(float(aik.delta_e_2000(lab[0], lab[1])))  # CIEDE2000; < 1 is barely visible
+print(float(delta_e_76(lab[0], lab[1])))
+print(lab_to_hex(lab[0]), lab_to_bgr_u8(lab[0]))  # '#C85A28' [ 40  90 200]
+
+# delta_e_2000 broadcasts over (..., 3) arrays: compare many colours at once.
+refs = np.array([[50.0, 0, 0], [60, 20, -10]])
+print(aik.delta_e_2000(lab[0], refs))
+```
+
+#### Colour of a region, and a white-reference check
+
+A region is `(x, y, width, height)` in image pixels, or a boolean mask of the image's shape.
+Means are taken in linear light, then converted to Lab.
+
+```python
+import cv2
+
+from aiimagekit.color import check_white_reference, measure_region
+
+img = cv2.imread("warm.png")
+patch = measure_region(img, (410, 310, 60, 60))
+print(patch.mean_lab.round(2), patch.hex, patch.n_pixels, patch.clipped_fraction)
+
+paper = check_white_reference(img, (50, 50, 140, 100))  # the white sheet
+print(paper.verdict.value)  # fail: the warm light gives the paper a yellow cast
+for m in (paper.chroma, paper.lightness_min, paper.lightness_max, paper.uniformity):
+    print(m.name, round(m.value, 2), m.verdict.value)
+```
+
+The white-reference check judges the *capture* (cast C*, lightness L*, uneven light across
+the sheet), not the true colour of the surface.
+
+#### Chart-free white balance and illuminant estimation
+
+No chart is needed. Either mark a neutral surface (white or grey paper, a grey card, a plain
+wall) as the reference, or let a statistical method estimate the light from the scene.
+
+```python
+import cv2
+
+import aiimagekit as aik
+from aiimagekit.color import estimate_all, measure_region, method_spread_deg
+
+img = cv2.imread("warm.png")
+
+# 1) From a neutral reference surface (preferred when you have one).
+res = aik.white_balance(img, reference_region=(50, 50, 140, 100))
+print(res.applied, res.verdict.value, res.source)  # True pass reference_surface
+print("cast before", res.cast_before.to_dict())  # C* ~18: yellowish
+print("cast after ", res.cast_after.to_dict())  # C* ~0
+print("gains R,G,B", res.gains.round(3))
+cv2.imwrite("warm_balanced.png", res.image)  # same dtype and BGR order as the input
+print(measure_region(res.image, (410, 310, 60, 60)).hex)
+
+# 2) Without a reference: estimate the light (grey_world, white_patch, shades_of_grey, grey_edge).
+est = aik.estimate_illuminant(img, method="shades_of_grey")
+print(est.verdict.value, est.reliable, est.illuminant.round(3), est.warnings)
+res2 = aik.white_balance(img, method="grey_edge", adaptation="bradford")
+print(res2.applied, res2.verdict.value)  # not applied (image None) if the estimate is unreliable
+
+# Methods that disagree mean the scene breaks at least one method's assumption.
+spread = method_spread_deg(list(estimate_all(img).values()))
+print(f"method spread {spread:.2f} deg")
+print(res.accuracy)  # every chart-free result says it is relative
+```
+
+`white_balance` also accepts `uint16` images and returns the same dtype. `adaptation` is
+`von_kries` (per-channel gains, the default) or `bradford` (chromatic adaptation to D65).
+
+In `analyze()`, add a `WhiteBalanceSettings`; with `apply_to_regions=True` the colour of your
+regions is reported after white balance:
+
+```python
+import aiimagekit as aik
+
+ws = aik.WhiteBalanceSettings(reference_region=(50, 50, 140, 100), apply_to_regions=True)
+cfg = aik.AnalysisConfig(
+    white_balance=ws,
+    white_reference=(50, 50, 140, 100),
+    regions={"sample": (410, 310, 60, 60)},
+)
+ctx = aik.analyze("warm.png", cfg)
+color = ctx.to_dict()["color"]
+print(color["accuracy"])  # relative
+wb = color["white_balance"]
+print(wb["applied"], wb["cast_before"], wb["method_spread_deg"])
+print(color["regions"]["sample"]["hex"], color["regions"]["sample"]["white_balanced"])
+print([(f.code, f.severity.value) for f in ctx.findings])
+# [('color.white_reference_failed', 'warning'), ('color.cast_estimated', 'info')]
+
+# Estimate path (no reference): the section becomes not_measured and a
+# color.white_balance_unreliable warning is added when the methods disagree by more
+# than max_method_spread_deg (default 5 degrees).
+est_only = aik.analyze("warm.png", aik.AnalysisConfig(white_balance=aik.WhiteBalanceSettings()))
+print(est_only.to_dict()["color"]["white_balance"]["source"])  # grey_world
+```
+
+#### Optional: colour-chart correction (absolute colour)
+
+Only if you have a physical chart **and its reference Lab values** (from the vendor's
+datasheet or a spectrophotometer; AIImageKit ships no vendor chart data). The chart must be
+on the same plane as a marker layout, in the same units, so its patches can be located.
+
+```python
+import cv2
+import numpy as np
+
+import aiimagekit as aik
+from aiimagekit.color import lab_to_bgr_u8, srgb_decode_u8, srgb_encode
+from aiimagekit.geometry import render_marker
+
+# Reference Lab values of a 12-patch chart (made-up values for this example).
+labs = [
+    (30, 20, -30), (40, -20, 20), (50, 40, 30), (60, -30, -20), (70, 10, 60), (45, 0, 0),
+    (80, -5, 5), (35, 30, 10), (55, -40, 40), (65, 20, -40), (25, 0, -25), (90, 0, 2),
+]  # fmt: skip
+chart = aik.ColorChart.grid("my-chart", labs, cols=6, patch_size=20, gap=4, origin=(50, 44))
+centres = {0: (25, 25), 1: (215, 25), 2: (215, 155), 3: (25, 155)}
+layout = aik.MarkerLayout.from_centres(centres, side=30)
+
+# Draw the board with markers and chart, distort its colours, view it in perspective.
+PX = 4
+board = np.full((180 * PX, 240 * PX, 3), 235, np.uint8)
+for marker_id, (cx, cy) in centres.items():
+    x0, y0 = (cx - 15) * PX, (cy - 15) * PX
+    board[y0 : y0 + 120, x0 : x0 + 120] = render_marker(marker_id, 120)[:, :, None]
+for p in chart.patches:
+    (cx, cy), h = p.center, p.size / 2
+    board[int((cy - h) * PX) : int((cy + h) * PX), int((cx - h) * PX) : int((cx + h) * PX)] = (
+        lab_to_bgr_u8(p.lab)
+    )
+mix = np.array([[0.9, 0.05, 0], [0.05, 0.8, 0.05], [0, 0.1, 0.7]])  # camera colour error
+linear = srgb_decode_u8(board[..., ::-1]) @ mix.T
+board = np.round(srgb_encode(np.clip(linear, 0, 1))[..., ::-1] * 255).astype(np.uint8)
+warp = cv2.getPerspectiveTransform(
+    np.float32([[0, 0], [960, 0], [960, 720], [0, 720]]),
+    np.float32([[120, 90], [880, 140], [840, 700], [160, 660]]),
+)
+cv2.imwrite("chart_scene.png", cv2.warpPerspective(board, warp, (1000, 800)))
+
+cfg = aik.AnalysisConfig(
+    marker_layout=layout,
+    chart=chart,
+    correction_model=aik.CorrectionModel.MATRIX,  # or DIAGONAL, AFFINE
+    regions={"patch": (480, 380, 20, 20)},
+)
+ctx = aik.analyze("chart_scene.png", cfg)
+color = ctx.to_dict()["color"]
+print(color["verdict"], color["accuracy"])  # pass chart
+de = color["calibration"]["delta_e2000"]
+print("before", de["before"]["mean"], "after", de["after"]["mean"], "loo", de["leave_one_out"])
+print(color["regions"]["patch"]["chart_corrected"])  # True
+```
+
+Calibration fails (`color.calibration_failed`) when the mean CIEDE2000 after correction is
+above 3 or the maximum above 6 (`CalibrationThresholds`). Low-level functions:
+`aiimagekit.color.sample_chart`, `calibrate`, `calibrate_from_image`.
+
+### 4.5 The VisualContext and its JSON schema
+
+`ctx.to_dict()` is the stable contract (schema id `aiimagekit.visual_context`, version
+`1.2.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
+JSON (sorted keys).
+
+```python
+import json
+
+import aiimagekit as aik
+from aiimagekit.context import FINDING_CODES, JSON_SCHEMA, SCHEMA_ID
+
+ctx = aik.analyze("blurred.jpg")
+text = ctx.to_json(indent=1)  # store this
+stored = json.loads(text)
+
+print(stored["schema"], stored["schema_version"], stored["library_version"])
+print(sorted(stored))  # top-level keys
+print(aik.validate_context(stored))  # [] means structurally valid
+
+# When reading stored results back, check the schema before trusting the fields.
+assert stored["schema"] == SCHEMA_ID and stored["schema_version"].split(".")[0] == "1"
+
+# The validator also catches unknown codes and missing sections.
+broken = dict(stored, findings=[{"code": "quality.typo", "severity": "error", "message": ""}])
+print(aik.validate_context(broken))
+
+print(JSON_SCHEMA["$id"], len(FINDING_CODES), "finding codes")
+```
+
+`validate_context` is structural (required keys, enums, finding codes), not a full JSON
+Schema validator. The full schema is in `docs/visual_context.schema.json` (identical to
+`aiimagekit.context.JSON_SCHEMA`); use a JSON Schema validator of your choice with it if you
+need stricter checks.
+
+For an AI agent, `ctx.summary()` is a compact English paragraph, and `ctx.to_dict()` gives the
+full evidence; give the agent the finding codes and their meanings from `FINDING_CODES`.
+
+### 4.6 Evaluate a folder of your own photos
+
+Default thresholds are provisional. Before you rely on them, run the library over a folder
+of your own photos and compare its answers with what a person expects. Everything stays on
+your machine.
+
+For an image `name.jpg`, an optional sidecar `name.expect.json` maps dotted paths of the
+context dict to the expected value:
+
+```json
+{"verdict": "fail", "quality.blur.verdict": "fail", "quality.exposure.status": "ok"}
+```
+
+```python
+import json
+import shutil
+from pathlib import Path
+
+import aiimagekit as aik
+from aiimagekit.evaluate import evaluate_folder
+
+photos = Path("photos")
+photos.mkdir(exist_ok=True)
+for name in ["scene.jpg", "blurred.jpg", "dark.jpg"]:
+    shutil.copy(name, photos / name)
+(photos / "blurred.expect.json").write_text(
+    json.dumps({"verdict": "fail", "quality.blur.verdict": "fail"})
+)
+(photos / "dark.expect.json").write_text(
+    json.dumps({"quality.exposure.status": "under", "quality.noise.verdict": "pass"})
+)
+
+# Your own configuration: the thresholds you intend to use in production.
+config = aik.AnalysisConfig(
+    quality=aik.QualityThresholds(max_blur_score=0.45, max_noise_sigma=7.0),
+    limits=aik.LoadLimits(max_pixels=40_000_000),
+)
+results = evaluate_folder(photos, out=Path("eval_out"), config=config)
+for r in results:
+    verdict = r.error or r.context["verdict"]
+    mismatches = [(path, want, got) for path, want, got, ok in r.checks if not ok]
+    print(f"{r.name:12} {verdict:5} expectations ok={r.ok} {mismatches}")
+
+summary = json.loads(Path("eval_out/summary.json").read_text())
+print(summary["n_images"], summary["n_expectations_failed"], summary["verdicts"])
+```
+
+Output: one `eval_out/<image>.json` per image (`context`, `error`, `checks`) and
+`eval_out/summary.json`. Files that fail to load are recorded with their error instead of
+stopping the run. Paths can index lists, for example `"findings.0.code"`.
+
+From a source checkout there is also a command-line tool (default configuration; exit code 1
+if any image errors or misses an expectation):
+
+```bash
+python tools/evaluate_folder.py photos --out eval_out
+```
+
+Use the results to choose thresholds per use case: collect photos people consider
+acceptable and unacceptable, look at the measured values (`quality.blur.score.value`,
+`quality.noise.sigma.value`, ...), and set limits between the two groups.
+
+## 5. Deciding accept or retake
+
+Rules of thumb:
+
+1. **Decide from finding codes and per-check verdicts, not from `verdict` alone.** The top
+   verdict is the worst of everything that ran, including `warning`-level and diagnostic
+   checks. One noisy-but-usable photo makes it `fail`; your application may accept it.
+2. **`not_measured` is not a pass.** It means the library could not judge: a flat image has
+   no blur score, a marker layout found too few markers, a white balance estimate was
+   withheld. A flat grey image returns `not_measured` with *no findings at all*, so "no
+   findings" does not mean "good" either.
+3. **Map codes to your own messages.** Codes are stable; `message` texts are English
+   diagnostics and may change.
+
+```python
+import numpy as np
+
+import aiimagekit as aik
+
+RETAKE = {  # codes that, for this application, mean "take the photo again"
+    "quality.blur": "Hold the camera still and refocus.",
+    "quality.motion_blur": "Hold the camera still.",
+    "quality.underexposed": "Too dark: add light.",
+    "quality.overexposed": "Too bright: avoid direct light.",
+    "quality.glare": "Reflections: change the angle.",
+    "geometry.no_markers": "Keep all markers in the frame.",
+}
+WARN = {"quality.noise", "geometry.pose_extrapolated", "color.white_balance_unreliable"}
+REQUIRED = ["blur", "exposure"]  # quality checks that must have been measured
+
+
+def decide(ctx: aik.VisualContext) -> tuple[str, list[str]]:
+    d = ctx.to_dict()
+    codes = [f.code for f in ctx.findings]
+    retake = [RETAKE[c] for c in codes if c in RETAKE]
+    if retake:
+        return "retake", retake
+    unmeasured = [c for c in REQUIRED if d["quality"][c]["verdict"] == "not_measured"]
+    if unmeasured:
+        return "review", [f"could not measure: {', '.join(unmeasured)}"]
+    return "accept", [c for c in codes if c in WARN]
+
+
+for name in ["scene.jpg", "blurred.jpg", "noisy.png", "dark.jpg"]:
+    print(name, decide(aik.analyze(name)))
+flat = np.full((300, 400, 3), 128, np.uint8)  # featureless: nothing to judge
+print("flat", aik.analyze(flat).verdict.value, decide(aik.analyze(flat)))
+```
+
+Here `noisy.png` has top-level verdict `fail` (noise) but is accepted with a warning, and
+the flat image is sent to review instead of being accepted.
+
+### Finding codes
+
+Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is the one
+`analyze` assigns.
+
+| Code | Severity | Meaning | Typical action |
+|---|---|---|---|
+| `quality.blur` | error | re-blur score above `max_blur_score` | retake (steady, refocus) |
+| `quality.motion_blur` | warning | blur is strongly directional (only together with `quality.blur`) | retake, hold still |
+| `quality.underexposed` | error | too dark, or shadows crushed | retake with more light |
+| `quality.overexposed` | error | too bright, or highlights clipped | retake, avoid direct light |
+| `quality.glare` | error | specular highlights above the allowed area | change angle; raise `GlareThresholds.min_value` if the subject itself is white |
+| `quality.noise` | warning | noise sigma above limit | accept or retake per use; check blur alongside |
+| `geometry.no_markers` | error | marker layout given, fewer than `min_markers` found | retake with markers in view |
+| `geometry.pose_extrapolated` | warning | pose rests on fewer than `well_supported_markers` (3) | accept with care far from the markers |
+| `geometry.no_quad` | warning | quad detection requested, none found | retake or fall back |
+| `color.not_calibrated` | error | chart given but not measurable (no pose, patches unusable) | retake with chart and markers in view |
+| `color.calibration_failed` | error | chart CIEDE2000 after correction above limits | retake; check light and chart values |
+| `color.white_reference_failed` | warning | the white reference shows a cast, bad exposure or uneven light | retake or white-balance |
+| `color.white_balance_unreliable` | warning | chart-free white balance not applied or flagged | mark a neutral reference surface |
+| `color.cast_estimated` | info | the light has a colour cast (chart-free, relative) | informational |
+| `input.warning` | info | something was changed or assumed while loading (e.g. 16-bit reduced, alpha dropped, bad ICC, only the first of several frames used) | log |
+| `input.identifying_metadata` | info | file carries identifying metadata (e.g. GPS); kinds only | strip before storing or sharing the original |
+
+## 6. Errors
+
+Every error the library raises on purpose derives from `aik.AIImageKitError` and carries a
+stable class-level `code`. The registry `ERROR_CODES` (code -> class) is exported from
+**`aiimagekit.core`**, not from the top-level package.
+
+| Code | Class | When |
+|---|---|---|
+| `error` | `AIImageKitError` | base class |
+| `load.failed` | `ImageLoadError` | the input could not be decoded (corrupt, truncated, empty) |
+| `load.unsupported_format` | `UnsupportedFormatError` | format not recognised or not on the allow-list (HEIC, GIF, PDF...) |
+| `limit.exceeded` | `ResourceLimitError` | a configured resource limit was exceeded (base of limit errors) |
+| `limit.image_too_large` | `ImageTooLargeError` | byte, width, height, pixel or frame limit, including bombs; also an `ImageLoadError` |
+| `input.invalid_image` | `InvalidImageError` | an array is not a usable image (dtype not `uint8`, wrong shape, empty) |
+| `input.invalid_parameter` | `InvalidParameterError` | a parameter is out of range (also a `ValueError`) |
+| `detection.failed` | `DetectionError` | a detector had to produce a result and could not (in `aiimagekit.core`) |
+
+`ResourceLimitError` (and so `ImageTooLargeError`) has four fields: `limit_name`
+(`max_bytes`, `max_width`, `max_height`, `max_pixels`, `max_frames`, or `decoder_max_pixels`
+when the image decoder's own bomb guard fired first), `limit_value`, `observed_value` (`None`
+when it was not reported) and `unit`. Messages never contain pixel data or metadata values,
+and errors survive pickling (safe across worker processes).
+
+```python
+import numpy as np
+
+import aiimagekit as aik
+from aiimagekit.core import ERROR_CODES
+
+
+def load_or_explain(source, limits: aik.LoadLimits) -> str:
+    try:
+        aik.analyze(source, aik.AnalysisConfig(limits=limits))
+    except aik.ResourceLimitError as exc:  # catch before ImageLoadError: it is both
+        return f"{exc.code}: {exc.limit_name}={exc.observed_value} > {exc.limit_value} {exc.unit}"
+    except aik.UnsupportedFormatError as exc:
+        return f"{exc.code}: {exc}"
+    except aik.AIImageKitError as exc:
+        return f"{exc.code}: {exc}"
+    return "ok"
+
+
+limits = aik.LoadLimits(max_pixels=100_000)
+print(load_or_explain("scene.jpg", limits))  # limit.image_too_large: max_pixels=480000 > ...
+print(load_or_explain(b"GIF89a" + bytes(50), aik.LoadLimits()))  # load.unsupported_format
+print(load_or_explain(open("scene.jpg", "rb").read()[:2000], aik.LoadLimits()))  # load.failed
+print(load_or_explain(np.zeros((10, 10, 3), np.float32), aik.LoadLimits()))  # invalid_image
+print(sorted(ERROR_CODES))
+```
+
+A web upload pattern: `ImageTooLargeError` -> HTTP 413, `UnsupportedFormatError` -> 415, any
+other `AIImageKitError` -> 400 (see `docs/INTEGRATION.md`).
+
+## 7. Accuracy and limits in plain words
+
+The full list is in `docs/limitations.md`; the essentials:
+
+- **No real-photo evidence yet.** Every accuracy number comes from synthetic images with
+  known ground truth. Default thresholds (blur 0.5, noise 6, exposure, glare 1 %,
+  white-reference and calibration limits) are **provisional**: calibrate them on your own
+  photos ([4.6](#46-evaluate-a-folder-of-your-own-photos)).
+- **Blur depends on content.** The score judges the finest detail present. Smooth surfaces
+  (a plain wall, sky, an empty board) read as blurred even when sharp. The opposite
+  exception: a **fine, near-pure periodic pattern** (stripes or a checkerboard with a period
+  of about 6 px or less) can still **pass when blurred**, because blur leaves it as a
+  sinusoid that never scores above 0.5. Sensor noise counts as detail, so a blurred noisy
+  photo can pass: read `noise.sigma` alongside blur. Use the blur verdict on textured
+  subjects, or compare frames of the same subject.
+- **Glare means "bright and colourless".** A white object in the scene counts as glare.
+  Raise `GlareThresholds.min_value` or measure on a crop when the subject is white.
+- **Noise** includes some texture: on busy textures it is overestimated.
+- **Geometry has no lens-distortion model.** Wide-angle phone lenses bend lines; expect
+  larger reprojection errors. Few markers on one side of the plane extrapolate.
+- **Chart-free colour is relative, never absolute.** White balance removes the colour cast
+  of the light; it does not make colours colorimetrically correct. It assumes your reference
+  surface is truly neutral (off-white or cream paper gives a wrong answer the library cannot
+  detect), that there is one light (window plus lamp cannot be fixed by one correction), and
+  it does not undo the camera's own processing. On real photos, expect estimation errors of
+  several degrees, not the fractions of a degree measured on synthetic scenes. Prefer a
+  marked neutral reference surface over pure estimation. Every result carries
+  `accuracy` = relative.
+- **Absolute colour needs a chart** with reference values from its vendor or a measurement;
+  even then, the result is display-referred sRGB, not a spectral measurement.
+- **Formats.** No HEIC/HEIF/AVIF; alpha is dropped (not composited); only the first frame of
+  multi-frame files is analysed.
+- **Metadata** is reported by kind, from standard containers only; the library cannot strip
+  it.
+- **Performance.** Roughly 0.3 s for quality checks on a 12 MP image on a desktop CPU; markers,
+  charts and white balance add time. `analyze` is CPU-bound, deterministic and holds no
+  global state: run it in a worker for large uploads; it is safe in threads and processes.
+
+## 8. FAQ
+
+**Is `verdict == "pass"` enough to accept a photo?**
+No. Decide from finding codes and the verdicts of the checks you require; treat
+`not_measured` as "unknown" ([section 5](#5-deciding-accept-or-retake)).
+
+**My photo of a plain wall or white sheet fails blur. Is it blurred?**
+Probably not: smooth content has no fine detail to judge. Measure blur on a textured part of
+the image, or raise `max_blur_score` for that use case.
+
+**A photo of a white object fails glare.**
+Glare is "bright and colourless", so white surfaces count. Raise `GlareThresholds.min_value`
+(for example to 250) or check glare on a crop that excludes the subject.
+
+**Do I need a colour chart?**
+No. The default colour path is chart-free white balance (relative). A chart is only needed
+for absolute colour, and then you must supply its reference Lab values.
+
+**Why is my white balance `not_measured` or `color.white_balance_unreliable`?**
+The scene does not fit the estimation method (mostly one colour, clipped, too few edges), the
+methods disagree by more than 5 degrees, or the reference region is clipped or not uniform.
+Mark a neutral reference region that is evenly lit and not overexposed.
+
+**Can I pass RGB arrays (from Pillow) instead of BGR?**
+Convert first: `bgr = np.ascontiguousarray(rgb[:, :, ::-1])`. Arrays must be `uint8`
+(white balance and illuminant estimation also accept `uint16`). Or pass the file / bytes and
+let `load_image` decode it.
+
+**How do I get pixels per millimetre?**
+Put markers of known size and position on the plane, build a `MarkerLayout` in millimetres,
+then use `local_scale(pose.plane_to_image, points_mm)` or read
+`geometry.plane_pose.px_per_unit_at_image_centre`. The scale varies across a tilted plane.
+
+**Can it read HEIC photos from iPhones?**
+No; convert to JPEG first (or set the camera to "most compatible").
+
+**Does it send images anywhere?**
+No. There is no network code in the package (a test enforces it).
+
+**Is it thread-safe?**
+Yes: `analyze` is pure and keeps no global state. Build `AnalysisConfig` once and reuse it
+(it is immutable).
+
+**How stable is the output?**
+The `VisualContext` dict follows schema `aiimagekit.visual_context` 1.x: additive changes
+only within major version 1. Finding and error codes are stable identifiers. The library
+itself is an alpha (0.1.0a1): Python function signatures may still change; check
+`CHANGELOG.md` when you move the pin.
+
+**Where do I report a wrong verdict?**
+Open an issue with the measured values from `ctx.to_dict()` (not the photo, if it is
+private) and what you expected.
