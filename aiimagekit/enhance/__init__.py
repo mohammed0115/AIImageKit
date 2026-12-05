@@ -8,13 +8,18 @@ measure colour and judge quality on the *original* image, not on the enhanced on
 
 from ._common import MEASURE_ON_ORIGINAL_NOTE, EnhanceResult, EnhanceStep, ImageStats, measure
 from .denoise import DenoiseMethod, denoise
+from .exposure import DEFAULT_TARGET_MEAN, ExposureMethod, correct_exposure, solve_gamma
 
 __all__ = [
+    "DEFAULT_TARGET_MEAN",
     "MEASURE_ON_ORIGINAL_NOTE",
     "DenoiseMethod",
     "EnhanceResult",
     "EnhanceStep",
+    "ExposureMethod",
     "ImageStats",
+    "correct_exposure",
     "denoise",
     "measure",
+    "solve_gamma",
 ]
