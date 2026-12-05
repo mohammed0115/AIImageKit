@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Added (batch 2: blur in a region, D-044)
+- `assess_blur(region=)`, `assess_quality(blur_region=)`, `AnalysisConfig.blur_region` and
+  `AnalysisConfig.blur_on_markers`: measure blur only where there is sharp content by design
+  (markers) or where it matters. `QualityThresholds.blur_min_detail_fraction` (opt-in, 0 =
+  off): too little texture gives `not_measured` instead of a blurred score.
+- VisualContext schema 1.4.0 -> 1.5.0 (additive: `quality.blur.region`).
+
 Fixed (batch 2)
 - `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
   `immerkaer_sigma` and `assess_noise` accept a uint8 BGR image like the other checks

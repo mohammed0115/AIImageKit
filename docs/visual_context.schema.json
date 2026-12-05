@@ -1,5 +1,5 @@
 {
-  "$id": "aiimagekit.visual_context/1.4.0",
+  "$id": "aiimagekit.visual_context/1.5.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "color": {

@@ -408,3 +408,62 @@ def test_blur_and_noise_accept_bgr_like_the_other_checks() -> None:
     assert assess_noise(img).to_dict() == assess_noise(gray).to_dict()
     with pytest.raises(InvalidImageError):
         assess_blur(np.zeros((16, 16, 4), np.uint8))
+
+
+def _plain_surface_with_markers(amp: float = 200.0) -> np.ndarray:
+    """Strong smooth shading (no texture) plus four sharp markers in the corners."""
+    from aiimagekit.geometry.markers import render_marker
+
+    h = w = 1024
+    yy, xx = np.mgrid[:h, :w].astype(np.float64)
+    shade = 0.5 + 0.5 * np.sin(xx / w * np.pi * 2) * np.sin(yy / h * np.pi * 1.5)
+    g = np.round(30 + amp * shade).astype(np.uint8)
+    for i, (cx, cy) in enumerate(((100, 100), (900, 100), (100, 900), (900, 900))):
+        g[cy - 40 : cy + 40, cx - 40 : cx + 40] = 255
+        g[cy - 30 : cy + 30, cx - 30 : cx + 30] = render_marker(i, 60)
+    return g
+
+
+def test_blur_region_limits_the_score_to_the_region() -> None:
+    """Downstream report (D-044): smooth shading lifts the whole-image score; the markers
+    alone are sharp."""
+    g = _plain_surface_with_markers()
+    whole = assess_blur(g).score.value
+    assert whole is not None
+    assert whole > 0.35
+    marker = assess_blur(g, region=(60, 60, 80, 80))
+    assert marker.region
+    assert marker.score.value is not None
+    assert marker.score.value < 0.1
+    assert marker.to_dict()["region"] is True
+    # The same marker blurred reads as blurred inside the region.
+    soft = cv2.GaussianBlur(g, (0, 0), 2.0)
+    assert assess_blur(soft, region=(60, 60, 80, 80)).verdict is Verdict.FAIL
+    # A shaded plain region: no detail above quantisation scores 1.0 (as for a whole image),
+    # or not_measured with the texture guard; an empty region is not measured.
+    assert assess_blur(g, region=(400, 400, 60, 60)).score.value == 1.0
+    guarded = assess_blur(g, region=(400, 400, 60, 60), min_detail_fraction=0.01)
+    assert guarded.verdict is Verdict.NOT_MEASURED
+    assert assess_blur(g, region=np.zeros(g.shape, bool)).verdict is Verdict.NOT_MEASURED
+    with pytest.raises(InvalidParameterError):
+        assess_blur(g, region=np.zeros((5, 5), bool))
+
+
+def test_blur_region_through_assess_quality_is_scaled() -> None:
+    g = cv2.resize(_plain_surface_with_markers(), (2048, 2048), interpolation=cv2.INTER_NEAREST)
+    rep = assess_quality(g, QualityThresholds(analysis_side=1024), blur_region=(120, 120, 160, 160))
+    assert rep.blur.region
+    assert rep.blur.score.value is not None
+    assert rep.blur.score.value < 0.1
+
+
+def test_min_detail_fraction_turns_too_little_texture_into_not_measured() -> None:
+    g = _plain_surface_with_markers(amp=60.0)
+    heavy = cv2.GaussianBlur(detailed_bgr(1), (0, 0), 8.0)
+    assert assess_blur(heavy).verdict is Verdict.FAIL  # default: few steps = blurred
+    th = QualityThresholds(blur_min_detail_fraction=0.05)
+    assert assess_quality(g, th).blur.verdict is Verdict.NOT_MEASURED
+    assert assess_quality(heavy, th).blur.verdict is Verdict.NOT_MEASURED  # documented cost
+    assert assess_quality(detailed_bgr(1), th).blur.verdict is Verdict.PASS
+    with pytest.raises(InvalidParameterError):
+        QualityThresholds(blur_min_detail_fraction=1.0)

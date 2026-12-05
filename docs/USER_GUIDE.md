@@ -110,7 +110,7 @@ Check the install:
 ```python
 import aiimagekit as aik
 
-print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.4.0
+print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.5.0
 ```
 
 ## 3. Quick start
@@ -441,6 +441,21 @@ print(assess_glare(crop).fraction.value)
 print(assess_noise(to_gray(crop), max_sigma=6.0).sigma.value)
 ```
 
+**Plain or smooth subjects.** Smooth shading pushes the blur score up even when the photo
+is sharp, because there is no fine detail to judge. Measure blur where sharp content is
+(D-044):
+
+```python
+import aiimagekit as aik
+
+# On the markers (needs marker_layout), or on a region you choose.
+cfg = aik.AnalysisConfig(blur_on_markers=True)  # add marker_layout=... for your layout
+cfg = aik.AnalysisConfig(blur_region=(100, 100, 400, 300))
+# Or report "not measured" when there is too little texture (opt-in; heavy blur is then
+# not_measured too, never pass).
+cfg = aik.AnalysisConfig(quality=aik.QualityThresholds(blur_min_detail_fraction=0.01))
+```
+
 Motion blur: when the blur check fails and the blur is strongly directional (anisotropy
 > 0.15), `analyze` adds `quality.motion_blur` with the direction (0, 45, 90 or 135 degrees).
 
@@ -722,7 +737,7 @@ above 3 or the maximum above 6 (`CalibrationThresholds`). Low-level functions:
 ### 4.5 The VisualContext and its JSON schema
 
 `ctx.to_dict()` is the stable contract (schema id `aiimagekit.visual_context`, version
-`1.4.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
+`1.5.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
 JSON (sorted keys).
 
 ```python

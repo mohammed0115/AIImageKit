@@ -270,3 +270,19 @@ def test_white_reference_and_explicit_exclusion_are_left_out_of_glare() -> None:
     assert aik.analyze(img, empty).to_dict()["quality"]["glare"]["verdict"] == "not_measured"
     with pytest.raises(aik.InvalidParameterError):
         aik.AnalysisConfig(marker_glare_margin=0.5)
+
+
+def test_blur_on_markers_and_blur_region_in_analysis_config() -> None:
+    img = view_plane(render_plane()).frame
+    base = aik.analyze(img, aik.AnalysisConfig(marker_layout=marker_layout()))
+    assert base.to_dict()["quality"]["blur"]["region"] is False
+    cfg = aik.AnalysisConfig(marker_layout=marker_layout(), blur_on_markers=True)
+    d = aik.analyze(img, cfg).to_dict()["quality"]["blur"]
+    assert d["region"] is True
+    assert d["verdict"] == "pass"
+    soft = cv2.GaussianBlur(img, (0, 0), 2.5)
+    soft_d = aik.analyze(soft, cfg).to_dict()["quality"]["blur"]
+    if soft_d["region"]:  # markers still found: their edges read as blurred
+        assert soft_d["verdict"] == "fail"
+    explicit = aik.AnalysisConfig(blur_region=(0, 0, 50, 50))
+    assert aik.analyze(img, explicit).to_dict()["quality"]["blur"]["region"] is True

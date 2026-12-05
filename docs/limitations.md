@@ -24,6 +24,12 @@ the finest detail present, so it cannot tell a smooth subject from a blurred one
 - 8-bit floor: an image with structure but fewer than ``max(32, 1e-4 * pixels)`` neighbour
   steps of >= 4 grey levels scores 1.0; very low-contrast sharp detail (steps under 4
   levels) is therefore called blurred.
+- Smooth shading counts against sharpness: a plain surface with strong smooth shading and
+  only a few sharp edges (for example markers) scores 0.44 in a synthetic test, because the
+  shading's 1-2-level steps survive any re-blur. Measure blur where the sharp content is
+  (`blur_region`, `blur_on_markers`, D-044), or use `blur_min_detail_fraction` to get
+  `not_measured` on textureless images (heavily blurred photos then become `not_measured`
+  too).
 Use the blur verdict on textured subjects, compare frames of the same subject, or tune
 `max_blur_score` / `blur_reblur_sigma` per use. Earlier text claimed the old 9-tap score
 saturated near 0.5-0.6 under long blur; that was false (it fell to ~0.1, RVI-001).

@@ -29,6 +29,10 @@ class QualityThresholds:
     #: (a flat image is still not_measured).
     max_blur_score: float = 0.5
     blur_reblur_sigma: float = DEFAULT_REBLUR_SIGMA
+    #: Opt-in texture guard (D-044): when neighbour steps of >= 4 grey levels cover less than
+    #: this share of the judged pixels, blur is not_measured instead of scoring 1.0. 0 = off
+    #: (a heavily blurred image also has few such steps, so it is then not_measured too).
+    blur_min_detail_fraction: float = 0.0
     exposure: ExposureThresholds = field(default_factory=ExposureThresholds)
     glare: GlareThresholds = field(default_factory=GlareThresholds)
     #: Noise fails above this sigma (grey levels); finite and > 0. The Immerkaer estimate of
@@ -47,6 +51,10 @@ class QualityThresholds:
             raise InvalidParameterError(
                 f"max_noise_sigma must be finite and > 0 (1000 turns it off), "
                 f"got {self.max_noise_sigma}"
+            )
+        if not 0.0 <= self.blur_min_detail_fraction < 1.0:
+            raise InvalidParameterError(
+                f"blur_min_detail_fraction must be in [0, 1), got {self.blur_min_detail_fraction}"
             )
         if not 0.5 <= self.blur_reblur_sigma <= 5.0:  # same range as assess_blur
             raise InvalidParameterError(
@@ -105,11 +113,13 @@ def assess_quality(
     image: npt.NDArray[np.uint8],
     thresholds: QualityThresholds | None = None,
     glare_region: Region | None = None,
+    blur_region: Region | None = None,
 ) -> QualityReport:
     """Blur, exposure, glare and noise of a uint8 BGR (or gray) image.
 
     ``glare_region`` (mask or ``(x, y, width, height)`` in this image's pixels) restricts the
-    glare check to that part of the image; the other checks always see the whole image.
+    glare check to that part of the image; ``blur_region`` does the same for the blur
+    score (D-044). Exposure and noise always see the whole image.
     """
     t = thresholds or QualityThresholds()
     bgr = as_bgr(image)
@@ -117,7 +127,17 @@ def assess_quality(
     gray_small = to_gray(small)
     gray_full_crop = to_gray(np.ascontiguousarray(centre_crop(bgr, t.noise_crop)))
     return QualityReport(
-        blur=assess_blur(gray_small, t.max_blur_score, t.blur_reblur_sigma),
+        blur=assess_blur(
+            gray_small,
+            t.max_blur_score,
+            t.blur_reblur_sigma,
+            region=None
+            if blur_region is None
+            else scaled_region(
+                (bgr.shape[0], bgr.shape[1]), blur_region, (small.shape[0], small.shape[1])
+            ),
+            min_detail_fraction=t.blur_min_detail_fraction,
+        ),
         exposure=assess_exposure(small, t.exposure),
         glare=assess_glare(
             small,

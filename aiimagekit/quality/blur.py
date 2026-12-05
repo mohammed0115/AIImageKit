@@ -45,7 +45,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ..core.exceptions import InvalidParameterError
-from ..core.types import GrayImage, Measurement, Verdict, as_gray
+from ..core.types import BoolArray, GrayImage, Measurement, Verdict, as_gray, region_mask
 
 _DIRECTIONS: tuple[tuple[int, int], ...] = ((0, 1), (1, 0), (1, 1), (1, -1))  # (dy, dx)
 #: Image-plane angle of each direction in degrees (x right, y down).
@@ -89,13 +89,31 @@ def _neighbour_diff(img: npt.NDArray[Any], dy: int, dx: int) -> npt.NDArray[Any]
     return out
 
 
+def _pair_mask(region: BoolArray, dy: int, dx: int) -> BoolArray:
+    """Neighbour pairs (as laid out by ``_neighbour_diff``) with both pixels in ``region``."""
+    m = region.astype(np.float32)
+    out: BoolArray = _neighbour_diff(m, dy, dx) == 0
+    h, w = region.shape
+    a = region[0 : h - dy, max(0, -dx) : w - max(0, dx)]
+    out &= a
+    return out
+
+
 def _reblur_direction(
-    gray: npt.NDArray[Any], d_orig: npt.NDArray[Any], dy: int, dx: int, sigma: float
+    gray: npt.NDArray[Any],
+    d_orig: npt.NDArray[Any],
+    dy: int,
+    dx: int,
+    sigma: float,
+    sel: BoolArray | None = None,
 ) -> float:
     kern, w0 = _line_kernel(dy, dx, sigma)
     reblurred = np.round(cv2.filter2D(gray, cv2.CV_32F, kern, borderType=cv2.BORDER_REFLECT_101))
     d_reblur = _neighbour_diff(reblurred, dy, dx)
-    kept = float(np.minimum(d_orig, d_reblur).sum(dtype=np.float64))
+    both = np.minimum(d_orig, d_reblur)
+    if sel is not None:
+        both, d_orig = both[sel], d_orig[sel]
+    kept = float(both.sum(dtype=np.float64))
     raw = kept / float(d_orig.sum(dtype=np.float64))
     return min(1.0, max(0.0, (raw - w0) / (1.0 - w0)))
 
@@ -106,33 +124,59 @@ def _check_sigma(sigma: float) -> None:
 
 
 def reblur_directions(
-    gray: GrayImage, sigma: float = DEFAULT_REBLUR_SIGMA
+    gray: GrayImage,
+    sigma: float = DEFAULT_REBLUR_SIGMA,
+    region: BoolArray | None = None,
+    min_detail_fraction: float = 0.0,
 ) -> dict[int, float | None]:
     """Re-blur score per direction (angle in degrees -> score, None = no structure there).
 
     A flat image gives None in every direction; an image without detail above quantisation
-    gives 1.0 in every direction (see the module docstring).
+    gives 1.0 in every direction (see the module docstring). ``region`` (boolean mask of the
+    image's shape) limits every statistic to neighbour pairs inside it (the re-blur itself
+    still sees the surrounding pixels); an empty region gives None. With
+    ``min_detail_fraction`` > 0, fewer neighbour steps of >= ``DETAIL_STEP`` levels than that
+    share of the judged pixels gives None (too little texture to judge, D-044) instead of 1.0.
     """
     _check_sigma(sigma)
+    if not 0.0 <= min_detail_fraction < 1.0:
+        raise InvalidParameterError("min_detail_fraction must be in [0, 1)")
     g = np.asarray(as_gray(gray), dtype=np.float32)
-    lo, hi = np.percentile(g, [0.1, 99.9])
+    inside: BoolArray | None = None
+    if region is not None:
+        inside = np.asarray(region, dtype=bool)
+        if inside.shape != g.shape:
+            raise InvalidParameterError(f"region shape {inside.shape} != image {g.shape}")
+        if not inside.any():
+            return dict.fromkeys(_ANGLES)
+    vals = g if inside is None else g[inside]
+    lo, hi = np.percentile(vals, [0.1, 99.9])
     if hi - lo < FLAT_RANGE:
         return dict.fromkeys(_ANGLES)
     diffs = [_neighbour_diff(g, dy, dx) for dy, dx in _DIRECTIONS]
-    need = max(DETAIL_MIN_PIXELS, DETAIL_MIN_FRACTION * g.size)
-    if max(int(np.count_nonzero(d >= DETAIL_STEP)) for d in diffs[:2]) < need:
+    sels = [None if inside is None else _pair_mask(inside, dy, dx) for dy, dx in _DIRECTIONS]
+    judged = [d if s is None else d[s] for d, s in zip(diffs, sels, strict=True)]
+    if any(j.size == 0 for j in judged):
+        return dict.fromkeys(_ANGLES)
+    n_px = vals.size
+    steps = max(int(np.count_nonzero(j >= DETAIL_STEP)) for j in judged[:2])
+    if min_detail_fraction > 0.0 and steps < min_detail_fraction * n_px:
+        return dict.fromkeys(_ANGLES)
+    if steps < max(DETAIL_MIN_PIXELS, DETAIL_MIN_FRACTION * n_px):
         return dict.fromkeys(_ANGLES, 1.0)
-    means = [float(d.mean(dtype=np.float64)) for d in diffs]
+    means = [float(j.mean(dtype=np.float64)) for j in judged]
     floor = DIRECTION_MIN_SHARE * max(means)
     return {
-        ang: _reblur_direction(g, d, dy, dx, sigma) if m >= floor else None
-        for ang, (dy, dx), d, m in zip(_ANGLES, _DIRECTIONS, diffs, means, strict=True)
+        ang: _reblur_direction(g, d, dy, dx, sigma, s) if m >= floor else None
+        for ang, (dy, dx), d, s, m in zip(_ANGLES, _DIRECTIONS, diffs, sels, means, strict=True)
     }
 
 
-def reblur_score(gray: GrayImage, sigma: float = DEFAULT_REBLUR_SIGMA) -> float | None:
+def reblur_score(
+    gray: GrayImage, sigma: float = DEFAULT_REBLUR_SIGMA, region: BoolArray | None = None
+) -> float | None:
     """Re-blur score in [0, 1]: 0 sharp, 1 blurred / no detail; None for a flat image."""
-    scores = [s for s in reblur_directions(gray, sigma).values() if s is not None]
+    scores = [s for s in reblur_directions(gray, sigma, region).values() if s is not None]
     return max(scores) if scores else None
 
 
@@ -149,6 +193,8 @@ class BlurReport:
     worst_direction_deg: int | None
     #: Worst minus best directional score; large (> ~0.15) suggests motion blur, small defocus.
     anisotropy: float
+    #: True when the score was measured inside a region only.
+    region: bool = False
 
     @property
     def verdict(self) -> Verdict:
@@ -161,6 +207,7 @@ class BlurReport:
             "laplacian_variance": round(self.laplacian_variance, 4),
             "worst_direction_deg": self.worst_direction_deg,
             "anisotropy": round(self.anisotropy, 6),
+            "region": self.region,
         }
 
 
@@ -169,6 +216,8 @@ def assess_blur(
     max_score: float = 0.5,
     sigma: float = DEFAULT_REBLUR_SIGMA,
     direction_sigma: float = DIRECTION_SIGMA,
+    region: BoolArray | tuple[int, int, int, int] | None = None,
+    min_detail_fraction: float = 0.0,
 ) -> BlurReport:
     """Blur verdict: FAIL above ``max_score``; NOT_MEASURED for a flat image (no structure).
 
@@ -180,8 +229,17 @@ def assess_blur(
     if not 0.0 < max_score <= 1.0:  # 1.0: the score never exceeds 1, the verdict is off
         raise InvalidParameterError("max_score must be in (0, 1]")
     gray = as_gray(gray)  # BGR is accepted like in the other checks (luma, to_gray)
-    fine = [v for v in reblur_directions(gray, sigma).values() if v is not None]
-    coarse = {a: v for a, v in reblur_directions(gray, direction_sigma).items() if v is not None}
+    inside = None if region is None else region_mask((gray.shape[0], gray.shape[1]), region)
+    fine = [
+        v
+        for v in reblur_directions(gray, sigma, inside, min_detail_fraction).values()
+        if v is not None
+    ]
+    coarse = {
+        a: v
+        for a, v in reblur_directions(gray, direction_sigma, inside, min_detail_fraction).items()
+        if v is not None
+    }
     score = max(fine) if fine else None
     worst_dir: int | None = None
     aniso = 0.0
@@ -194,4 +252,5 @@ def assess_blur(
         laplacian_variance=laplacian_variance(gray),
         worst_direction_deg=worst_dir,
         anisotropy=aniso,
+        region=region is not None,
     )

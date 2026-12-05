@@ -99,6 +99,12 @@ class AnalysisConfig:
     #: (the marker square scaled by ``marker_glare_margin`` about its centre). D-043.
     exclude_known_from_glare: bool = True
     marker_glare_margin: float = 1.5
+    #: Image-pixel region (mask or rectangle) the blur score is measured in (D-044).
+    blur_region: Region | None = None
+    #: Measure blur on the detected markers (each scaled by 1.3 about its centre, so their
+    #: outer edge is included): sharp, high-contrast content by design, useful when the
+    #: subject is plain or smooth. Ignored when no marker is found or ``blur_region`` is set.
+    blur_on_markers: bool = False
     #: Marker positions on the plane of interest (enables plane pose / colour chart).
     marker_layout: MarkerLayout | None = None
     min_markers: int = 2
@@ -121,6 +127,29 @@ class AnalysisConfig:
             raise InvalidParameterError("marker_glare_margin must be in [1, 4]")
 
 
+MARKER_BLUR_SCALE = 1.3
+
+
+def _marker_mask(hw: tuple[int, int], found: list[DetectedMarker], scale: float) -> BoolArray:
+    canvas = np.zeros(hw, dtype=np.uint8)
+    for m in found:
+        c = m.corners.mean(axis=0)
+        poly = c + (m.corners - c) * scale
+        cv2.fillPoly(canvas, [np.round(poly).astype(np.int32)], 1)
+    out: BoolArray = canvas.astype(bool)
+    return out
+
+
+def _blur_region(
+    shape: tuple[int, ...], cfg: AnalysisConfig, found: list[DetectedMarker]
+) -> Region | None:
+    if cfg.blur_region is not None:
+        return cfg.blur_region
+    if cfg.blur_on_markers and found:
+        return _marker_mask((int(shape[0]), int(shape[1])), found, MARKER_BLUR_SCALE)
+    return None
+
+
 def _glare_mask(
     shape: tuple[int, ...], cfg: AnalysisConfig, found: list[DetectedMarker]
 ) -> Region | None:
@@ -136,12 +165,7 @@ def _glare_mask(
         if cfg.white_reference is not None:
             drop |= region_mask(hw, cfg.white_reference)
         if found:
-            canvas = np.zeros(hw, dtype=np.uint8)
-            for m in found:
-                c = m.corners.mean(axis=0)
-                poly = c + (m.corners - c) * cfg.marker_glare_margin
-                cv2.fillPoly(canvas, [np.round(poly).astype(np.int32)], 1)
-            drop |= canvas.astype(bool)
+            drop |= _marker_mask(hw, found, cfg.marker_glare_margin)
     if not drop.any():
         return out
     base = np.ones(hw, dtype=bool) if out is None else out
@@ -293,7 +317,12 @@ def analyze(
         found = detect_markers(bgr, cfg.marker_layout.dictionary)
 
     # ---- quality
-    q = assess_quality(bgr, cfg.quality, _glare_mask(bgr.shape[:2], cfg, found))
+    q = assess_quality(
+        bgr,
+        cfg.quality,
+        _glare_mask(bgr.shape[:2], cfg, found),
+        _blur_region(bgr.shape[:2], cfg, found),
+    )
     findings += _quality_findings(q)
 
     # ---- geometry
