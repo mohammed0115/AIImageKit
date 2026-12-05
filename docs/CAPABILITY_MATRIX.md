@@ -42,7 +42,7 @@ expectations. Nothing is *verified (real)* yet: no real photos have been evaluat
 | d7 | White balance from a neutral reference surface or an estimate; von Kries / Bradford to D65; cast before/after | `white_balance`, `correction_matrix`, `apply_correction` | verified (synthetic) | test_color_white_balance: 25 | same reflectances under a neutral light of equal Y: mean dE2000 < 0.6 (8-bit), reference C* after < 0.5 (8-bit) / < 0.05 (16-bit); Bradford vs hand-computed D65 -> A inverse; idempotence; inverse round trip <= 2 codes | reference neutrality cannot be checked (L15) |
 | d8 | Angular error metrics (recovery, reproduction) and benchmark summary statistics | `angular_error_deg`, `reproduction_angular_error_deg`, `angular_error_stats` | verified | test_color_illuminant | hand-computed values (90 / 45 deg, 1..8 quartiles) | |
 | e3 | Chart-free white balance in the VisualContext (optional section, relative accuracy label, method disagreement) | `AnalysisConfig.white_balance`, `WhiteBalanceSettings` | verified (synthetic) | test_analyze_white_balance: 8 | end-to-end scenes with known light | schema 1.4.0 |
-| e1 | VisualContext (versioned JSON, findings with stable codes, summary) | `analyze`, `VisualContext.to_dict/to_json/summary` | verified (synthetic) | test_analyze: 16 | end-to-end scenes with known truth; deterministic JSON | schema 1.4.0 |
+| e1 | VisualContext (versioned JSON, findings with stable codes, summary) | `analyze`, `VisualContext.to_dict/to_json/summary` | verified (synthetic) | test_analyze: 18 | end-to-end scenes with known truth; deterministic JSON | schema 1.4.0 |
 | e2 | JSON Schema + validator, schema file in sync | `JSON_SCHEMA`, `validate_context`, `docs/visual_context.schema.json` | implemented | test_analyze | file == code | validator is structural, not full JSON Schema |
 | f1 | Photo-folder evaluation harness | `aiimagekit.evaluate`, `tools/evaluate_folder.py` | implemented | test_evaluate: 2| human `*.expect.json` sidecars | no real photos evaluated yet |
 | g1 | Hygiene: no network, no framework, no client vocabulary | - | verified | test_package_hygiene: 4 | AST scan of imports; SHA-256 digests of banned word tokens over the package and the repository text (OD-D) | |
@@ -52,6 +52,6 @@ expectations. Nothing is *verified (real)* yet: no real photos have been evaluat
 | h3 | Enhancement pipeline, fixed order white balance -> denoise -> exposure, per-step record, unreliable white balance recorded not applied | `aiimagekit.enhance.enhance` | verified (synthetic) | test_enhance_pipeline: 20 | equals the steps run by hand (bytes); step records chain (after of one = before of next); neutral card cast removed by the reference-surface step; identical output at 1 and 3 OpenCV threads; `analyze`/`evaluate` do not import it | display only (D-037) |
 | - | Texture analysis | - | not started | - | - | out of MVP-A time |
 
-Totals: 517 tests; CI (no pillow-heif) runs 516 and skips 1, the dependency-floor job
+Totals: 519 tests; CI (no pillow-heif) runs 518 and skips 1, the dependency-floor job
 (Pillow 11.0, no AVIF codec) skips 2. ruff: clean. mypy --strict on the
 package: 0 errors, no ignores in the package.
