@@ -72,7 +72,9 @@ AIImageKit is not on PyPI yet. Install it from GitHub, pinned to a commit:
 pip install "aiimagekit @ git+https://github.com/mohammed0115/AIImageKit.git@dd684af4f43a2339dfc22c7cc461c2153ae223cb"
 ```
 
-A release tag will follow; switch the pin from the commit SHA to the tag once it exists. In a
+A release tag will follow; switch the pin from the commit SHA to the tag once it exists. pip
+and uv need the `git` command for this kind of dependency: slim Docker images
+(`python:3.12-slim`) lack it, so install `git` in the build stage (`docs/INTEGRATION.md`). In a
 `pyproject.toml`:
 
 ```toml

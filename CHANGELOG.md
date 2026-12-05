@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Documentation
+- `docs/INTEGRATION.md`: install with `git+https://github.com/mohammed0115/AIImageKit.git@<tag-or-sha>`
+  (was `git+ssh`, which needs a key in CI and containers); pip and uv need `git` in Docker
+  build stages (`python:3.12-slim` lacks it). User guide install note updated.
+- Test fix: the EXIF fixture now builds its sub-IFD as a dict, which Pillow 11.0 serialises
+  (part of the dependency-floor job, D-038).
+
 Added (clean copies without metadata, D-042)
 - `save_clean(source, dest)` and `strip_metadata(source) -> bytes` (`aiimagekit` and
   `aiimagekit.io`): write an upright copy that keeps the colour profile and drops EXIF
