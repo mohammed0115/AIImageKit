@@ -45,7 +45,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ..core.exceptions import InvalidParameterError
-from ..core.types import GrayImage, Measurement, Verdict
+from ..core.types import GrayImage, Measurement, Verdict, as_gray
 
 _DIRECTIONS: tuple[tuple[int, int], ...] = ((0, 1), (1, 0), (1, 1), (1, -1))  # (dy, dx)
 #: Image-plane angle of each direction in degrees (x right, y down).
@@ -114,7 +114,7 @@ def reblur_directions(
     gives 1.0 in every direction (see the module docstring).
     """
     _check_sigma(sigma)
-    g = np.asarray(gray, dtype=np.float32)
+    g = np.asarray(as_gray(gray), dtype=np.float32)
     lo, hi = np.percentile(g, [0.1, 99.9])
     if hi - lo < FLAT_RANGE:
         return dict.fromkeys(_ANGLES)
@@ -137,7 +137,7 @@ def reblur_score(gray: GrayImage, sigma: float = DEFAULT_REBLUR_SIGMA) -> float 
 
 
 def laplacian_variance(gray: GrayImage) -> float:
-    lap = cv2.Laplacian(np.asarray(gray, dtype=np.float32), cv2.CV_32F, ksize=3)
+    lap = cv2.Laplacian(np.asarray(as_gray(gray), dtype=np.float32), cv2.CV_32F, ksize=3)
     return float(np.var(np.asarray(lap, dtype=np.float64)))
 
 
@@ -179,6 +179,7 @@ def assess_blur(
     """
     if not 0.0 < max_score <= 1.0:  # 1.0: the score never exceeds 1, the verdict is off
         raise InvalidParameterError("max_score must be in (0, 1]")
+    gray = as_gray(gray)  # BGR is accepted like in the other checks (luma, to_gray)
     fine = [v for v in reblur_directions(gray, sigma).values() if v is not None]
     coarse = {a: v for a, v in reblur_directions(gray, direction_sigma).items() if v is not None}
     score = max(fine) if fine else None

@@ -116,3 +116,16 @@ def to_gray(bgr: BGRImage) -> GrayImage:
     """Rec.601 luma as OpenCV computes it (``COLOR_BGR2GRAY``)."""
     out: GrayImage = np.asarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), dtype=np.uint8)
     return out
+
+
+def as_gray(image: npt.NDArray[Any]) -> npt.NDArray[Any]:
+    """A 2-D image unchanged; an H x W x 3 uint8 BGR image as its luma (``to_gray``).
+
+    Lets the single-channel checks (blur, noise) take the same colour input as the others.
+    """
+    arr = np.asarray(image)
+    if arr.ndim == 3:
+        return to_gray(as_bgr(arr))
+    if arr.ndim != 2:
+        raise InvalidImageError(f"expected H x W or H x W x 3 image, got shape {arr.shape}")
+    return arr

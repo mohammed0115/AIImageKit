@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Fixed (batch 2)
+- `assess_blur`, `reblur_directions`, `reblur_score`, `laplacian_variance`,
+  `immerkaer_sigma` and `assess_noise` accept a uint8 BGR image like the other checks
+  (converted to luma with `to_gray`); `aiimagekit.core.as_gray`. Before, a colour image
+  raised a bare error (AIK-8).
+
 Documentation
 - `docs/INTEGRATION.md`: install with `git+https://github.com/mohammed0115/AIImageKit.git@<tag-or-sha>`
   (was `git+ssh`, which needs a key in CI and containers); pip and uv need `git` in Docker

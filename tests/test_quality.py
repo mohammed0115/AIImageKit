@@ -391,3 +391,20 @@ def test_bad_input_raises_library_errors() -> None:
         assess_quality(np.zeros((4, 4, 3), np.uint8))
     with pytest.raises(InvalidImageError):
         assess_quality(np.zeros((20, 20, 4), np.uint8))
+
+
+def test_blur_and_noise_accept_bgr_like_the_other_checks() -> None:
+    """Downstream report: assess_blur raised on a colour image."""
+    from aiimagekit.core import to_gray
+    from aiimagekit.quality import assess_noise, laplacian_variance
+
+    img = cv2.GaussianBlur(detailed_bgr(4), (0, 0), 1.0)
+    gray = to_gray(img)
+    assert assess_blur(img).to_dict() == assess_blur(gray).to_dict()
+    assert reblur_directions(img) == reblur_directions(gray)
+    assert reblur_score(img) == reblur_score(gray)
+    assert laplacian_variance(img) == laplacian_variance(gray)
+    assert immerkaer_sigma(img) == immerkaer_sigma(gray)
+    assert assess_noise(img).to_dict() == assess_noise(gray).to_dict()
+    with pytest.raises(InvalidImageError):
+        assess_blur(np.zeros((16, 16, 4), np.uint8))
