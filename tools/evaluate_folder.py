@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run AIImageKit over a folder of real photos (local only, nothing is uploaded).
 
-~/.venvs/aiimagekit/bin/python tools/evaluate_folder.py <photo_folder> --out eval_out
+python tools/evaluate_folder.py <photo_folder> --out eval_out
 """
 
 from __future__ import annotations
