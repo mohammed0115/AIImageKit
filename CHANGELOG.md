@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+Fixed (verdict follows finding severities, D-036)
+- A noise-only image had top-level and quality verdict `fail` although its only finding,
+  `quality.noise`, is a warning. Checks whose failure is a WARNING finding are now advisory:
+  noise, the white reference and chart-free white balance keep their own `fail` verdict but
+  no longer make the quality, colour or top-level verdict `fail`. `not_measured` still
+  propagates (a flat image stays `not_measured`). A top-level `fail` now always comes with
+  an ERROR finding. The `Verdict` enum is unchanged.
+
+Added
+- `quality.warnings` and `color.warnings` in the VisualContext: advisory checks that failed.
+  `QualityReport.warnings()`, `aiimagekit.quality.ADVISORY_CHECKS`,
+  `aiimagekit.core.advisory()`. `quality.failing` keeps its meaning (every check that did not
+  pass, advisory ones included).
+- `ERROR_CODES` is exported from the top-level package (`aiimagekit.ERROR_CODES`).
+- Tests: noise only, blur only, blur and noise, flat image, white-reference failure, and the
+  top-level error registry.
+
+Changed
+- VisualContext schema 1.2.0 -> 1.3.0 (additive): `quality.warnings`, `color.warnings`;
+  `docs/visual_context.schema.json` regenerated. Payloads that relied on a warning-only check
+  turning `verdict` into `fail` must read `quality.warnings` / `color.warnings` or the
+  findings instead.
+
 Added (W2: chart-free colour, OD-B)
 - `color.estimate_illuminant(image, method, region)`: grey-world, white-patch (robust
   percentile), shades-of-grey (Minkowski p), first-order grey-edge; unit linear-RGB light with
