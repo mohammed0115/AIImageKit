@@ -18,6 +18,7 @@ ALLOWED: dict[str, set[str]] = {
     "geometry": {"core"},
     "context": {"core"},
     "color": {"core", "geometry"},
+    "enhance": {"core", "quality", "color"},
 }
 
 
