@@ -1,0 +1,140 @@
+"""Facade + VisualContext: end-to-end on scenes with known ground truth."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+from PIL import Image
+
+import aiimagekit as aik
+from aiimagekit.context import FINDING_CODES, JSON_SCHEMA, SCHEMA_VERSION
+from aiimagekit.core import Verdict
+
+from .synth import (
+    detailed_bgr,
+    disc_mask,
+    distort_colours,
+    marker_layout,
+    reference_chart,
+    render_plane,
+    view_plane,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _codes(ctx: aik.VisualContext) -> set[str]:
+    return {f.code for f in ctx.findings}
+
+
+def test_clean_image_passes_and_is_valid_json() -> None:
+    ctx = aik.analyze(detailed_bgr(1))
+    d = ctx.to_dict()
+    assert ctx.verdict is Verdict.PASS
+    assert aik.validate_context(d) == []
+    assert d["schema_version"] == SCHEMA_VERSION
+    assert json.loads(ctx.to_json())["quality"]["verdict"] == "pass"
+    assert d["geometry"]["verdict"] == "not_measured"  # nothing requested
+    assert ctx.summary().startswith("Verdict pass")
+
+
+def test_analysis_is_deterministic() -> None:
+    img = distort_colours(view_plane(render_plane(reference_chart())).frame, np.eye(3), 0.1, 1.0)
+    cfg = aik.AnalysisConfig(
+        marker_layout=marker_layout(), chart=reference_chart(), detect_quad=True
+    )
+    assert aik.analyze(img, cfg).to_json() == aik.analyze(img.copy(), cfg).to_json()
+
+
+def test_degradations_become_findings() -> None:
+    img = cv2.GaussianBlur(detailed_bgr(2), (0, 0), 3.0)
+    img[disc_mask(img.shape[:2], 200, 200, 40)] = 255
+    ctx = aik.analyze(img)
+    assert ctx.verdict is Verdict.FAIL
+    assert {"quality.blur", "quality.glare"} <= _codes(ctx)
+    assert "quality.blur" in ctx.summary() or "blurred" in ctx.summary()
+
+
+def test_dark_image_is_underexposed() -> None:
+    ctx = aik.analyze((detailed_bgr(3) * 0.15).astype(np.uint8))
+    assert "quality.underexposed" in _codes(ctx)
+
+
+def test_full_scene_markers_chart_regions_white() -> None:
+    chart = reference_chart()
+    v = view_plane(render_plane(chart))
+    img = distort_colours(v.frame, np.diag([1.15, 0.95, 0.8]), falloff=0.1, noise=1.0)
+    p = chart.patches[0]  # white patch = white reference
+    c = aik.geometry.apply_homography(v.plane_to_frame, [p.center])[0]
+    white = (round(c[0]) - 12, round(c[1]) - 12, 24, 24)
+    cfg = aik.AnalysisConfig(
+        marker_layout=marker_layout(),
+        chart=chart,
+        regions={"patch_white": white},
+        white_reference=white,
+    )
+    ctx = aik.analyze(img, cfg)
+    d = ctx.to_dict()
+    assert aik.validate_context(d) == []
+    assert d["geometry"]["verdict"] == "pass"
+    assert d["geometry"]["plane_pose"]["reprojection_rms_px"] < 0.6
+    assert d["color"]["calibration"]["verdict"] == "pass"
+    # the camera cast fails the raw white check; the chart-corrected region is near the truth
+    assert d["color"]["white_reference"]["verdict"] == "fail"
+    region = d["color"]["regions"]["patch_white"]
+    assert region["chart_corrected"] is True
+    assert float(aik.delta_e_2000(region["mean_lab"], p.lab)) < 1.5
+    # px per mm at the image centre: camera f=900 px at 330 mm -> ~2.7 (tilted, so roughly)
+    assert 2.0 < d["geometry"]["plane_pose"]["px_per_unit_at_image_centre"] < 3.5
+
+
+def test_chart_without_markers_is_not_measured() -> None:
+    chart = reference_chart()
+    img = view_plane(render_plane(chart, markers=False)).frame
+    ctx = aik.analyze(img, aik.AnalysisConfig(marker_layout=marker_layout(), chart=chart))
+    assert {"geometry.no_markers", "color.not_calibrated"} <= _codes(ctx)
+    assert ctx.verdict in (Verdict.NOT_MEASURED, Verdict.FAIL)
+    assert ctx.to_dict()["color"]["verdict"] == "not_measured"
+
+
+def test_file_input_records_loading(tmp_path: Path) -> None:
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    Image.fromarray(detailed_bgr(4, 256)[:, :128, ::-1].copy()).save(
+        buf, "PNG", exif=exif.tobytes()
+    )
+    p = tmp_path / "x.png"
+    p.write_bytes(buf.getvalue())
+    d = aik.analyze(p).to_dict()
+    assert d["image"]["source"]["source_format"] == "PNG"
+    assert d["image"]["source"]["orientation_applied"] is True
+    assert (d["image"]["width"], d["image"]["height"]) == (256, 128)
+
+
+def test_refused_input_raises_a_library_error() -> None:
+    with pytest.raises(aik.AIImageKitError):
+        aik.analyze(b"GIF89a....")
+
+
+def test_validator_catches_broken_payloads() -> None:
+    d = aik.analyze(detailed_bgr(5)).to_dict()
+    bad = dict(d, schema_version="2.0.0")
+    assert aik.validate_context(bad)
+    bad = dict(d, findings=[{"code": "nope", "severity": "error", "message": ""}])
+    assert aik.validate_context(bad)
+    bad = {k: v for k, v in d.items() if k != "quality"}
+    assert aik.validate_context(bad) == ["missing quality"]
+
+
+def test_published_schema_file_matches_the_code() -> None:
+    on_disk = json.loads((ROOT / "docs" / "visual_context.schema.json").read_text("utf-8"))
+    assert on_disk == JSON_SCHEMA
+    assert sorted(
+        on_disk["properties"]["findings"]["items"]["properties"]["code"]["enum"]
+    ) == sorted(FINDING_CODES)

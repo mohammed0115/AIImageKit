@@ -1,0 +1,117 @@
+# Known limitations (MVP-A, W1 hardening, W2 chart-free colour)
+
+L0. **No real-photo evidence.** Every number in this repository comes from synthetic images.
+Default thresholds are provisional until they are calibrated on real photos with human expectations.
+
+L1. **Blur is content-dependent; noise reads as detail.** The re-blur score (D-034) judges
+the finest detail present, so it cannot tell a smooth subject from a blurred one:
+- Content without detail finer than about 7 px period reads as blurred, sharp or not: a
+  smooth ramp, plain board, sky or wall scores 1.0. A pure sinusoid of period P scores
+  `(H - w0) / (1 - w0)` (analytic, tested), at most `cos(2 pi / P)`: 0.45 for P = 6,
+  0.68 for P = 8, 0.91 for P = 16.
+- The converse limit: a blurred pattern that is left as a near-pure sinusoid of period
+  <= 6 px can never score above 0.5, so it passes. Measured: a 3-px checkerboard fails at
+  Gaussian sigma 0.75 (0.51), passes at sigma 1-1.75 (0.38-0.46), fails again from sigma
+  2-2.25 and is flat (not_measured) or 1.0 beyond. No re-blur scale avoids this; real
+  scenes are rarely one pure frequency.
+- Sensor noise counts as detail: a 1/f texture blurred with sigma 3 scores 1.0, with
+  added Gaussian noise sigma 1 / 2 / 4 grey levels 0.68 / 0.16 / 0.0 (passes). Check
+  `noise.sigma` alongside blur on noisy images.
+- Mild blur fails earlier on hard-edged synthetic content (checkerboards, block textures:
+  sigma 0.75) than on noise or 1/f texture (sigma 1.0-1.5); sigma >= 1.5 fails on every
+  tested texture (nine textures, full and 30 % contrast, sigma 0-8). Heavy blur no longer
+  saturates or falls back: the score rises to 1.0, and a flat image is `not_measured`.
+- 8-bit floor: an image with structure but fewer than ``max(32, 1e-4 * pixels)`` neighbour
+  steps of >= 4 grey levels scores 1.0; very low-contrast sharp detail (steps under 4
+  levels) is therefore called blurred.
+Use the blur verdict on textured subjects, compare frames of the same subject, or tune
+`max_blur_score` / `blur_reblur_sigma` per use. Earlier text claimed the old 9-tap score
+saturated near 0.5-0.6 under long blur; that was false (it fell to ~0.1, RVI-001).
+
+L2. **Blur directions** are sampled at 0/45/90/135 degrees only; the reported direction is the
+nearest of these.
+
+L3. **Glare = bright and colourless.** White or very light grey objects (paper, white stone,
+a white wall at high exposure) with a channel >= 240 are counted as specular highlights.
+Raise `GlareThresholds.min_value` or mask the subject region when the subject is white.
+
+L4. **Noise** estimates include texture energy that survives the Immerkaer operator; on busy
+textures sigma is overestimated (edge exclusion removes only the strongest 10 % gradients).
+Measured noise is per 8-bit grey level on a full-resolution centre crop (default 1024 px).
+
+L5. **Geometry has no lens-distortion model.** Wide-angle phone lenses bend straight lines;
+homographies then fit with larger residuals and rectified images are slightly curved. A
+`reprojection_rms_px` above ~1 px is a sign of this (or of bad detections).
+
+L6. **Few markers extrapolate.** With 2 markers on one side of a plane, the far side was
+2.1 px off in tests; `geometry.pose_extrapolated` is emitted below 3 markers.
+
+L7. **Colour chart reference values are inputs.** AIImageKit ships no vendor chart data (e.g.
+X-Rite ColorChecker Lab values): the reference Lab per patch must come from the chart's
+datasheet or a spectrophotometer measurement. The synthetic chart in tests is not a real chart.
+Chart correction is optional: there is no physical chart in current use (OD-B), and the default
+`analyze` path never needs one. Chart-free white balance is the default colour path (L15).
+
+L8. **Colour is display-referred sRGB.** Images are converted to sRGB (via ICC when present)
+and corrected in linear sRGB. Camera raw / scene-referred workflows, illuminant metamerism and
+fluorescent surfaces are out of scope; a 3x3 correction cannot fix non-linear tone curves
+applied by phone cameras outside the chart's range.
+
+L9. **Quadrilateral detection** expects one dominant object contrasting with its background,
+fully inside the frame (objects touching the border are ignored).
+
+L10. **Formats.** HEIC/HEIF and AVIF (common on iPhones) are refused; add `pillow-heif` later
+if needed. Alpha is dropped, not composited. Only the first frame (index 0) of multi-frame files is
+decoded and analysed; files with more than `LoadLimits.max_frames` (default 64) frames are
+refused. The frame limit is not a time limit: there are no cooperative deadlines yet (CORE-03).
+
+L11. **Validator** `validate_context` checks structure and enums, not every nested type; use a
+full JSON Schema validator with `docs/visual_context.schema.json` if stricter checks are needed.
+
+L12. **Performance** is measured only roughly: `analyze` on a 12 MP array took ~0.34 s on the
+development machine (quality only). Chart calibration and marker detection add work.
+
+L13. **Metadata presence is tag-based.** `metadata_present` reports kinds from known EXIF tags,
+the GPS IFD pointer, XMP/IPTC/comment blocks in their standard containers (JPEG APP1/APP13/COM,
+PNG text chunks, TIFF tags 700/33723, WebP XMP) and ICC. Vendor-specific blocks outside these
+containers, and identifying content inside pixels (faces, plates, text), are not detected. The
+library reports metadata but cannot strip it: there is no save API yet (IO-08).
+
+L14. **Pillow's own bomb guard** can refuse a header before the library's `max_pixels` check;
+the error then carries `limit_name="decoder_max_pixels"` (Pillow's `MAX_IMAGE_PIXELS`) and no
+observed value.
+
+L15. **Chart-free colour is relative, never absolute.** `estimate_illuminant`, `white_balance`
+and `AnalysisConfig.white_balance` estimate the colour of the *light* and neutralise it. Every
+result carries `accuracy` = "relative" (`ACCURACY_NOTE`); `color.accuracy` in the context says
+`chart`, `relative` or `uncorrected`. Without a chart:
+- a reference surface is assumed truly neutral: off-white paper (optical brighteners, cream
+  stock), tinted walls or a grey card under mixed light give a wrong light, and the library
+  cannot tell. Its clipping and uniformity are checked, its neutrality cannot be;
+- the camera's own processing (tone curve, saturation boost, its own white balance) is not
+  undone: the correction acts on the decoded sRGB, so colours far from the reference can stay
+  off even after a perfect neutralisation;
+- one light is assumed for the whole image: mixed light (window + lamp) cannot be removed by
+  one 3x3 map.
+Measured accuracy is on synthetic scenes only (tests/color_scenes.py): recovery angular error
+on scenes that meet each method's assumption, 30 random lights, 8-bit: grey-world mean 0.04 /
+max 0.08 deg, white-patch 0.13 / 0.27, shades-of-grey 0.02 / 0.04, grey-edge 0.03 / 0.06
+(16-bit: <= 0.001). Under a non-diagonal light (Bradford D65 -> A): grey-world 0.10,
+white-patch 2.4, shades-of-grey 2.4, grey-edge 6.9 deg. Published benchmark errors on real
+photos (Gehler-Shi, NUS) are several degrees for these methods: expect that order on real
+images, not the synthetic numbers.
+
+L16. **Assumption checks are necessary, not sufficient.** A single-colour scene, clipping and
+too few edges are detected; a scene that *looks* varied but is dominated by one hue (mostly
+green surfaces plus a white patch) passes the per-method checks while grey-world is ~25 deg
+off. The only signal for that is disagreement between methods (`method_spread_deg`; in
+`analyze`, more than `max_method_spread_deg` = 5 deg makes the estimate `not_measured`). The
+spread is also large when the light is far from diagonal and only grey-world is right, so it
+can withhold a correct estimate: prefer a marked neutral reference surface whenever possible.
+Thresholds (`min_chroma_spread` 0.02, `max_reference_chroma_spread` 0.01, residual C* 1.0,
+residual angle 1 deg) are provisional (L0).
+
+L17. **Estimation statistics run on a decimated image** (integer stride down to about
+`IlluminantParams.max_pixels`, default 1 MP); grey-edge then sees edges at that scale. The
+correction itself is applied at full resolution in 256-row strips. Pixels pushed outside the
+sRGB gamut or full scale by the correction are clipped and counted in a warning.

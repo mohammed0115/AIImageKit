@@ -1,0 +1,141 @@
+{
+  "$id": "aiimagekit.visual_context/1.2.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "color": {
+      "properties": {
+        "accuracy": {
+          "enum": [
+            "chart",
+            "relative",
+            "uncorrected"
+          ]
+        },
+        "white_balance": {
+          "required": [
+            "source",
+            "adaptation",
+            "verdict",
+            "applied",
+            "illuminant_rgb",
+            "cast_before",
+            "cast_after",
+            "measurements",
+            "warnings",
+            "accuracy"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "verdict",
+        "calibration",
+        "white_reference",
+        "regions"
+      ],
+      "type": "object"
+    },
+    "findings": {
+      "items": {
+        "properties": {
+          "code": {
+            "enum": [
+              "color.calibration_failed",
+              "color.cast_estimated",
+              "color.not_calibrated",
+              "color.white_balance_unreliable",
+              "color.white_reference_failed",
+              "geometry.no_markers",
+              "geometry.no_quad",
+              "geometry.pose_extrapolated",
+              "input.identifying_metadata",
+              "input.warning",
+              "quality.blur",
+              "quality.glare",
+              "quality.motion_blur",
+              "quality.noise",
+              "quality.overexposed",
+              "quality.underexposed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "geometry": {
+      "required": [
+        "verdict",
+        "markers",
+        "plane_pose",
+        "quad"
+      ],
+      "type": "object"
+    },
+    "image": {
+      "required": [
+        "width",
+        "height",
+        "source"
+      ],
+      "type": "object"
+    },
+    "library_version": {
+      "type": "string"
+    },
+    "quality": {
+      "required": [
+        "verdict",
+        "blur",
+        "exposure",
+        "glare",
+        "noise"
+      ],
+      "type": "object"
+    },
+    "schema": {
+      "const": "aiimagekit.visual_context"
+    },
+    "schema_version": {
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "fail",
+        "not_measured"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "library_version",
+    "verdict",
+    "image",
+    "quality",
+    "geometry",
+    "color",
+    "findings"
+  ],
+  "type": "object"
+}

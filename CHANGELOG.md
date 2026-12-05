@@ -1,0 +1,96 @@
+# Changelog
+
+## Unreleased
+
+Added (W2: chart-free colour, OD-B)
+- `color.estimate_illuminant(image, method, region)`: grey-world, white-patch (robust
+  percentile), shades-of-grey (Minkowski p), first-order grey-edge; unit linear-RGB light with
+  measurements (clipped fraction, chromaticity spread, edge fraction), verdict and warnings.
+  Single-colour scenes are flagged; black, clipped or channel-less scenes refused.
+  `estimate_all`, `method_spread_deg`.
+- `color.white_balance(image, reference_region=None, method=..., adaptation=...)`: neutral
+  reference surface or illuminant estimate; von Kries (diagonal) or Bradford to D65 in linear
+  sRGB, luminance kept; cast (L*, a*, b*, C*) before/after, residual checks, out-of-gamut
+  count; uint8 and uint16 BGR; `apply_correction`, `correction_matrix`.
+- Angular error metrics: `angular_error_deg` (recovery), `reproduction_angular_error_deg`
+  (Finlayson and Zakizadeh 2014), `angular_error_stats` (mean, median, trimean, best/worst 25 %).
+- `AnalysisConfig.white_balance` (`WhiteBalanceSettings`): optional `color.white_balance`
+  section with per-method estimates and their spread, optional region measurement after
+  white balance; findings `color.white_balance_unreliable`, `color.cast_estimated`.
+- Every chart-free result is labelled relative (`ACCURACY_NOTE`); `color.accuracy` is
+  `chart`, `relative` or `uncorrected`.
+- `color.convert.RGB_TO_XYZ`, `XYZ_TO_RGB`.
+- 76 tests: scenes rendered under known lights (diagonal and a hand-computed Bradford D65 -> A).
+
+Changed
+- VisualContext schema 1.1.0 -> 1.2.0 (additive): `color.white_balance`, `color.accuracy`,
+  `regions.*.white_balanced`, two finding codes.
+- Blur score (RVI-001, D-034): Gaussian re-blur at sigma 0.7 px replaces the 9-tap box; the
+  re-blur is rounded back to the input grey levels; the score is normalised so an ideal step
+  scores 0; direction and anisotropy come from a coarse re-blur (sigma 2.5 px). API:
+  `reblur_directions`, `reblur_score` and `assess_blur` take `sigma` (float) instead of
+  `kernel`; `assess_blur` also takes `direction_sigma`; `QualityThresholds.blur_kernel` is
+  now `blur_reblur_sigma`; `reblur_score` returns None for a flat image. Default
+  `max_blur_score` 0.45 -> 0.5. New module constants `DEFAULT_REBLUR_SIGMA`,
+  `DIRECTION_SIGMA`, `FLAT_RANGE`, `DETAIL_STEP`, `DETAIL_MIN_PIXELS`, `DETAIL_MIN_FRACTION`,
+  `DIRECTION_MIN_SHARE`.
+- A flat image (0.1-99.9 % grey range under 3 levels) is blur `not_measured` (was FAIL with
+  score 1.0); an image with structure but no neighbour step of 4 grey levels scores 1.0.
+
+Fixed
+- Blur verdict was not monotone in blur strength (RVI-001): on 4-px diagonal stripes the
+  score was 0.13 sharp, 0.70 at Gaussian sigma 0.4, then fell to 0.11 at sigma 6, so heavy
+  blur passed and mild blur failed. Causes: the box re-blur's nulls and sign flips wipe out
+  a blurred pattern whose period is near the box length; float re-blur against an 8-bit
+  image turns quantisation steps into "detail"; near-structureless directions (border
+  residue) were measured. Now: sharp 0.01, sigma >= 0.8 fails, sigma >= 3 scores 1.0.
+  30 new tests (`tests/test_blur_monotonic.py`): verdict monotone over sigma 0-8 on nine
+  textures at two contrasts, review repro as regression, analytic sinusoid scores.
+- EXIF orientation on TIFF: Pillow's TIFF decoder rotates during `load()`; the loader reported
+  orientation 1, a rotated `original_size`, and ignored `apply_exif_orientation=False`. All 8
+  tags are now pixel-exact on PNG, JPEG, TIFF and WebP (AII-DEF-006, D-019).
+- `LoadedImage.rgb` is typed `RGBImage` (new alias in `aiimagekit.core`), not `BGRImage`
+  (AII-DEF-004, D-023).
+
+Added
+- `LoadLimits.max_frames` (default 64): multi-frame files beyond it are refused with
+  `ImageTooLargeError(limit_name="max_frames")`; TIFF/GIF counting stops at the limit instead of
+  walking every page. `LoadedImage.frame_index` (always 0: the first frame is analysed)
+  (AII-DEF-002, IO-09, D-020).
+- Metadata presence for privacy: `LoadedImage.metadata_present` (kinds from `METADATA_KINDS`),
+  `gps_present`, `identifying_metadata`; values (coordinates, serials, names) are never read
+  into any output. New INFO finding `input.identifying_metadata` (AII-DEF-003, IO-07, D-021).
+- Error contract: class-level `code` on every exception, `ERROR_CODES` registry,
+  `ResourceLimitError` with `limit_name`/`limit_value`/`observed_value`/`unit`;
+  `ImageTooLargeError` is now also a `ResourceLimitError`; errors survive pickle (CORE-01, D-022).
+- Layering test for subpackage imports (CORE-04, D-024).
+
+Changed
+- VisualContext schema 1.0.0 -> 1.1.0 (additive): new finding code; `image.source` gains
+  `frame_index`, `metadata_present`, `gps_present`.
+- Docs: `docs/DECISION_LOG.md` and `docs/CAPABILITY_MATRIX.md` state that they are the
+  code-level source on this branch and point to the research branch registers (AII-DEF-005).
+
+Security
+- OpenCV floor raised to `opencv-python-headless>=4.12.0.88,<4.13` (was `==4.10.0.84`): fixes
+  CVE-2025-53644 (AII-DEF-001, D-018). Geometry tests green on 4.12.0.88.
+- OpenCV 4.12.0.88 requires numpy <2.3; the package now type-checks (mypy strict) on numpy 2.2
+  as well (explicit `NDArray` annotations instead of bare `np.ndarray`).
+
+## 0.1.0a1 - 2026-12-04 (MVP-A, not released)
+
+Added
+- `core`: exception tree, `LoadLimits`, `Verdict`/`Measurement`/`worst`, array validation.
+- `io.load_image`: allow-list, byte/dimension/pixel limits, decompression-bomb guard, EXIF
+  orientation, ICC -> sRGB, 16-bit/alpha/multi-frame handling, `LoadedImage` record.
+- `quality`: re-blur blur score with direction and anisotropy, Laplacian variance, exposure
+  status, glare regions, Immerkaer noise; `assess_quality` with `QualityThresholds`.
+- `geometry`: homography fit/apply/local scale, `camera_homography`, ArUco detection, plane pose
+  from a `MarkerLayout`, quadrilateral detection, rectification.
+- `color`: sRGB/Lab conversions, CIEDE2000 and CIE76, `ColorChart`, chart sampling,
+  diagonal/matrix/affine correction with dE before/after and leave-one-out, region colour,
+  white-reference check.
+- `context`: `VisualContext` schema 1.0.0, finding codes, `JSON_SCHEMA`, `validate_context`.
+- `analyze()` facade and `AnalysisConfig`; `evaluate` real-photo harness and
+  `tools/evaluate_folder.py`.
+- 152 tests with synthetic and published-data oracles.
