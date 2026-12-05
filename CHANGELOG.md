@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+Changed (glare on light, matte subjects, D-039)
+- **Behaviour change:** a bright colourless region counts as glare only if it contains a
+  near-clipped core pixel (`GlareThresholds.min_core_value`, default 250). A correctly
+  exposed white or light-grey matte subject no longer fails `quality.glare` (reported by a
+  downstream consumer: grey squares 200..248 read as ~18 % glare). Every bright pixel
+  connected to a core still counts. `min_core_value=None` restores the previous rule.
+
+Added
+- Glare limited to a region: `assess_glare(region=)`, `assess_quality(glare_region=)`,
+  `AnalysisConfig.glare_region` (mask or `(x, y, width, height)` in image pixels); the
+  fraction is relative to the region, an empty region is `not_measured`.
+- `GlareReport.checked_px` and `.region`; VisualContext schema 1.3.0 -> 1.4.0 (additive:
+  `quality.glare.checked_px`, `quality.glare.region`).
+- `aiimagekit.core.Region` and `region_mask` (moved from `aiimagekit.color.measure`, which
+  still re-exports `Region`).
+
+Fixed (threshold validation, D-040)
+- `QualityThresholds` now refuses out-of-range values when it is built instead of failing
+  inside `analyze`: `max_blur_score` must be in (0, 1], `max_noise_sigma` finite and > 0,
+  `blur_reblur_sigma` in [0.5, 5]; NaN is refused. `max_blur_score=1.0` (and
+  `assess_blur(max_score=1.0)`, refused before) is accepted and turns the blur verdict off.
+
 Changed (dependencies, D-038)
 - OpenCV range widened to `opencv-python-headless>=4.12.0.88,<4.14` (was `<4.13`). The
   4.12 wheels declare `numpy<2.3`, which capped consumers; 4.13.0.92 has no numpy upper

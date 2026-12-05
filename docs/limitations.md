@@ -31,9 +31,20 @@ saturated near 0.5-0.6 under long blur; that was false (it fell to ~0.1, RVI-001
 L2. **Blur directions** are sampled at 0/45/90/135 degrees only; the reported direction is the
 nearest of these.
 
-L3. **Glare = bright and colourless.** White or very light grey objects (paper, white stone,
-a white wall at high exposure) with a channel >= 240 are counted as specular highlights.
-Raise `GlareThresholds.min_value` or mask the subject region when the subject is white.
+L3. **Glare = bright, colourless and clipped somewhere.** A connected region of pixels with a
+channel >= 240 and saturation <= 0.12 counts as glare only if it contains a near-clipped core
+(a channel >= 250, D-039). A correctly exposed white or light-grey matte surface is therefore
+no longer glare, but:
+- a white surface that is itself clipped (overexposed, >= 250) is still counted, together
+  with every bright pixel connected to it; the exposure check flags the same pixels;
+- a real highlight that the camera did not clip (strong exposure compensation, HDR tone
+  mapping) is missed; set `min_core_value=None` for the old rule (every bright colourless
+  pixel) or lower it;
+- the cue is brightness only: there is no polarisation, multi-view or local-contrast test,
+  so a highlight and a clipped white patch cannot be told apart.
+For white subjects: limit the check to the surface of interest, or leave the subject out
+(`AnalysisConfig.glare_region`, a mask or rectangle), or raise `GlareThresholds.min_value`
+(user guide 4.2).
 
 L4. **Noise** estimates include texture energy that survives the Immerkaer operator; on busy
 textures sigma is overestimated (edge exclusion removes only the strongest 10 % gradients).

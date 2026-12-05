@@ -80,6 +80,10 @@ class AnalysisConfig:
 
     limits: LoadLimits = field(default_factory=LoadLimits)
     quality: QualityThresholds = field(default_factory=QualityThresholds)
+    #: Image-pixel region (mask or ``(x, y, width, height)``) the glare check is limited to:
+    #: the surface of interest, or ``~subject_mask`` to leave out a white subject. The glare
+    #: fraction is then relative to the region. ``None``: the whole image.
+    glare_region: Region | None = None
     #: Marker positions on the plane of interest (enables plane pose / colour chart).
     marker_layout: MarkerLayout | None = None
     min_markers: int = 2
@@ -131,7 +135,8 @@ def _quality_findings(q: Any) -> list[Finding]:
             Finding(
                 "quality.glare",
                 Severity.ERROR,
-                f"glare on {100 * q.glare.fraction.value:.2f}% of the image "
+                f"glare on {100 * q.glare.fraction.value:.2f}% of the "
+                f"{'glare region' if q.glare.region else 'image'} "
                 f"in {q.glare.n_regions} region(s)",
             )
         )
@@ -237,7 +242,7 @@ def analyze(
             )
 
     # ---- quality
-    q = assess_quality(bgr, cfg.quality)
+    q = assess_quality(bgr, cfg.quality, cfg.glare_region)
     findings += _quality_findings(q)
 
     # ---- geometry

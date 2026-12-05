@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ..core.exceptions import InvalidParameterError
-from ..core.types import BGRImage
+from ..core.types import BGRImage, BoolArray, Region, region_mask
 
 
 def downscale(bgr: BGRImage, max_side: int) -> tuple[BGRImage, float]:
@@ -31,3 +31,20 @@ def centre_crop(arr: npt.NDArray[Any], max_side: int) -> npt.NDArray[Any]:
     ch, cw = min(h, max_side), min(w, max_side)
     y0, x0 = (h - ch) // 2, (w - cw) // 2
     return arr[y0 : y0 + ch, x0 : x0 + cw]
+
+
+def scaled_region(
+    shape: tuple[int, int], region: Region, small_shape: tuple[int, int]
+) -> BoolArray:
+    """Mask of ``region`` (given on an image of ``shape``) on its downscaled copy.
+
+    A small pixel is inside when at least half of its area is (area interpolation).
+    """
+    full = region_mask(shape, region)
+    if small_shape == shape:
+        return full
+    frac = cv2.resize(
+        full.astype(np.float32), (small_shape[1], small_shape[0]), interpolation=cv2.INTER_AREA
+    )
+    out: BoolArray = np.asarray(frac >= 0.5)
+    return out

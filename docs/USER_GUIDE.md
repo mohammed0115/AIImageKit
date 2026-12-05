@@ -101,7 +101,7 @@ Check the install:
 ```python
 import aiimagekit as aik
 
-print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.3.0
+print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.4.0
 ```
 
 ## 3. Quick start
@@ -330,7 +330,7 @@ except noise, which uses a full-resolution centre crop):
 |---|---|---|---|
 | blur | re-blur score, 0 = sharp, 1 = blurred; `worst_direction_deg` and `anisotropy` hint at motion | `max_blur_score` 0.5 | score > 0.5; a flat image (no structure) is `not_measured` |
 | exposure | mean luma; fraction of crushed shadows (all channels <= 5) and clipped highlights (any channel >= 250) | mean 50..205, shadows <= 5 %, highlights <= 2 % | any of the four; `status` is `ok`, `under`, `over` or `under_and_over` |
-| glare | area fraction of bright, colourless pixels (max channel >= 240, saturation <= 0.12) in blobs >= 4 px | `max_fraction` 0.01 (1 %) | fraction > 1 % |
+| glare | area fraction of bright, colourless pixels (max channel >= 240, saturation <= 0.12) in blobs >= 4 px that contain a near-clipped core (a pixel >= 250); optionally only inside `glare_region` | `max_fraction` 0.01 (1 %) | fraction > 1 % |
 | noise | Immerkaer noise sigma in grey levels | `max_noise_sigma` 6.0 | sigma > 6 |
 
 **Tuning.** All limits are parameters. Pass a `QualityThresholds` (directly, or inside an
@@ -349,6 +349,46 @@ strict = aik.QualityThresholds(
 cfg = aik.AnalysisConfig(quality=strict)
 for name in ["scene.jpg", "noisy.png", "glare.jpg"]:
     print(name, aik.analyze(name, cfg).summary())
+```
+
+Valid ranges are checked when the thresholds are built (`InvalidParameterError`):
+`max_blur_score` in (0, 1], where **1.0 turns the blur verdict off** (the score never exceeds
+1; a flat image is still `not_measured`); `max_noise_sigma` finite and > 0 (use 1000 to turn
+the noise verdict off: the estimate of 8-bit data cannot exceed about 426);
+`blur_reblur_sigma` in [0.5, 5]; `analysis_side` and `noise_crop` >= 64.
+
+**White or light-grey subjects and glare.** Glare is "bright, colourless and clipped
+somewhere": a bright region is glare only if it contains a pixel at or above
+`GlareThresholds.min_core_value` (default 250). A correctly exposed light, matte subject
+therefore passes. When the subject itself is clipped, or you want glare judged only where it
+matters, limit the check with `glare_region` (a boolean mask or `(x, y, width, height)` in
+image pixels; the fraction is then relative to the region):
+
+```python
+import numpy as np
+
+import aiimagekit as aik
+from aiimagekit.quality import GlareThresholds
+
+img = aik.load_image("scene.jpg").bgr
+h, w = img.shape[:2]
+
+# 1) Only judge glare on the surface of interest (here the middle of the frame).
+cfg = aik.AnalysisConfig(glare_region=(w // 4, h // 4, w // 2, h // 2))
+ctx = aik.analyze(img, cfg)
+print(ctx.to_dict()["quality"]["glare"]["region"])  # True
+
+# 2) Judge glare everywhere except a white subject you have a mask for.
+subject = np.zeros((h, w), bool)
+subject[100:300, 200:500] = True
+ctx = aik.analyze(img, aik.AnalysisConfig(glare_region=~subject))
+
+# 3) Or only count clipped pixels at all (stricter than the core rule).
+strict_glare = aik.QualityThresholds(glare=GlareThresholds(min_value=249))
+ctx = aik.analyze(img, aik.AnalysisConfig(quality=strict_glare))
+
+# The rule before D-039 (every bright colourless pixel) is still available:
+legacy = GlareThresholds(min_core_value=None)
 ```
 
 The individual checks are available too, for example on a crop:
@@ -649,7 +689,7 @@ above 3 or the maximum above 6 (`CalibrationThresholds`). Low-level functions:
 ### 4.5 The VisualContext and its JSON schema
 
 `ctx.to_dict()` is the stable contract (schema id `aiimagekit.visual_context`, version
-`1.3.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
+`1.4.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
 JSON (sorted keys).
 
 ```python
@@ -934,7 +974,7 @@ Every code `analyze` can emit (`aiimagekit.context.FINDING_CODES`). Severity is 
 | `quality.motion_blur` | warning | blur is strongly directional (only together with `quality.blur`) | retake, hold still |
 | `quality.underexposed` | error | too dark, or shadows crushed | retake with more light |
 | `quality.overexposed` | error | too bright, or highlights clipped | retake, avoid direct light |
-| `quality.glare` | error | specular highlights above the allowed area | change angle; raise `GlareThresholds.min_value` if the subject itself is white |
+| `quality.glare` | error | specular highlights above the allowed area | change angle; if the subject itself is white and clipped, use `glare_region` or raise `GlareThresholds.min_value` |
 | `quality.noise` | warning | noise sigma above limit | accept or retake per use; check blur alongside |
 | `geometry.no_markers` | error | marker layout given, fewer than `min_markers` found | retake with markers in view |
 | `geometry.pose_extrapolated` | warning | pose rests on fewer than `well_supported_markers` (3) | accept with care far from the markers |
@@ -1016,8 +1056,9 @@ The full list is in `docs/limitations.md`; the essentials:
   sinusoid that never scores above 0.5. Sensor noise counts as detail, so a blurred noisy
   photo can pass: read `noise.sigma` alongside blur. Use the blur verdict on textured
   subjects, or compare frames of the same subject.
-- **Glare means "bright and colourless".** A white object in the scene counts as glare.
-  Raise `GlareThresholds.min_value` or measure on a crop when the subject is white.
+- **Glare means "bright, colourless and clipped somewhere".** A correctly exposed white
+  object passes, but a clipped white surface still counts, and a highlight the camera did not
+  clip is missed. Use `glare_region` or raise `GlareThresholds.min_value` (section 4.2).
 - **Noise** includes some texture: on busy textures it is overestimated.
 - **Geometry has no lens-distortion model.** Wide-angle phone lenses bend lines; expect
   larger reprojection errors. Few markers on one side of the plane extrapolate.
@@ -1055,8 +1096,11 @@ Probably not: smooth content has no fine detail to judge. Measure blur on a text
 the image, or raise `max_blur_score` for that use case.
 
 **A photo of a white object fails glare.**
-Glare is "bright and colourless", so white surfaces count. Raise `GlareThresholds.min_value`
-(for example to 250) or check glare on a crop that excludes the subject.
+Since D-039 a bright region needs a clipped core (a pixel >= 250) to count, so a correctly
+exposed white or light-grey matte subject passes. If it still fails, the subject is clipped
+somewhere: check `exposure.highlights`, limit glare to the surface of interest or leave the
+subject out with `AnalysisConfig(glare_region=...)` (section 4.2), or raise
+`GlareThresholds.min_value`.
 
 **Do I need a colour chart?**
 No. The default colour path is chart-free white balance (relative). A chart is only needed

@@ -215,3 +215,21 @@ def test_published_schema_file_matches_the_code() -> None:
     assert sorted(
         on_disk["properties"]["findings"]["items"]["properties"]["code"]["enum"]
     ) == sorted(FINDING_CODES)
+
+
+def test_glare_region_in_analysis_config() -> None:
+    img = detailed_bgr(5)
+    img[disc_mask(img.shape[:2], 60, 60, 30)] = 255
+    assert "quality.glare" in _codes(aik.analyze(img))
+    h, w = img.shape[:2]
+    away = aik.AnalysisConfig(glare_region=(w // 2, h // 2, w - w // 2, h - h // 2))
+    ctx = aik.analyze(img, away)
+    assert "quality.glare" not in _codes(ctx)
+    glare = ctx.to_dict()["quality"]["glare"]
+    assert glare["region"] is True
+    assert glare["checked_px"] > 0
+    assert not aik.validate_context(ctx.to_dict())
+    inside = aik.AnalysisConfig(glare_region=(0, 0, w // 2, h // 2))
+    msgs = [f.message for f in aik.analyze(img, inside).findings if f.code == "quality.glare"]
+    assert msgs
+    assert "glare region" in msgs[0]

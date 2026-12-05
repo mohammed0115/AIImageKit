@@ -177,8 +177,8 @@ def assess_blur(
     sqrt 2 apart) are sampled differently from the axes and read systematically sharper, which
     would fake anisotropy under isotropic defocus (D-034).
     """
-    if not 0.0 < max_score < 1.0:
-        raise InvalidParameterError("max_score must be in (0, 1)")
+    if not 0.0 < max_score <= 1.0:  # 1.0: the score never exceeds 1, the verdict is off
+        raise InvalidParameterError("max_score must be in (0, 1]")
     fine = [v for v in reblur_directions(gray, sigma).values() if v is not None]
     coarse = {a: v for a, v in reblur_directions(gray, direction_sigma).items() if v is not None}
     score = max(fine) if fine else None

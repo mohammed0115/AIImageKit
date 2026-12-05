@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 import numpy.typing as npt
 
-from .exceptions import InvalidImageError
+from .exceptions import InvalidImageError, InvalidParameterError
 
 #: uint8 image, H x W x 3, channel order B, G, R (OpenCV convention, used inside the library).
 BGRImage = npt.NDArray[np.uint8]
@@ -21,6 +21,24 @@ RGBImage = npt.NDArray[np.uint8]
 GrayImage = npt.NDArray[np.uint8]
 FloatArray = npt.NDArray[np.float64]
 BoolArray = npt.NDArray[np.bool_]
+#: An image region: a boolean mask of the image's height x width, or ``(x, y, width, height)``
+#: in pixels.
+Region = BoolArray | tuple[int, int, int, int]
+
+
+def region_mask(shape: tuple[int, int], region: Region) -> BoolArray:
+    """Boolean mask of ``shape`` for a region (a rectangle is clipped to the image)."""
+    if isinstance(region, tuple):
+        x, y, w, h = region
+        if w <= 0 or h <= 0:
+            raise InvalidParameterError("region width and height must be positive")
+        m = np.zeros(shape, dtype=bool)
+        m[max(0, y) : y + h, max(0, x) : x + w] = True
+        return m
+    given = np.asarray(region, dtype=bool)
+    if given.shape != shape:
+        raise InvalidParameterError(f"mask shape {given.shape} != image shape {shape}")
+    return given
 
 
 class Verdict(StrEnum):
