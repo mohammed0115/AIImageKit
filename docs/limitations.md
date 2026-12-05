@@ -31,9 +31,23 @@ saturated near 0.5-0.6 under long blur; that was false (it fell to ~0.1, RVI-001
 L2. **Blur directions** are sampled at 0/45/90/135 degrees only; the reported direction is the
 nearest of these.
 
-L3. **Glare = bright and colourless.** White or very light grey objects (paper, white stone,
-a white wall at high exposure) with a channel >= 240 are counted as specular highlights.
-Raise `GlareThresholds.min_value` or mask the subject region when the subject is white.
+L3. **Glare = bright, colourless and clipped somewhere.** A connected region of pixels with a
+channel >= 240 and saturation <= 0.12 counts as glare only if it contains a near-clipped core
+(a channel >= 250, D-039). A correctly exposed white or light-grey matte surface is therefore
+no longer glare, but:
+- a white surface that is itself clipped (overexposed, >= 250) is still counted, together
+  with every bright pixel connected to it; the exposure check flags the same pixels;
+- a real highlight that the camera did not clip (strong exposure compensation, HDR tone
+  mapping) is missed; set `min_core_value=None` for the old rule (every bright colourless
+  pixel) or lower it;
+- the cue is brightness only: there is no polarisation, multi-view or local-contrast test,
+  so a highlight and a clipped white patch cannot be told apart.
+`analyze` leaves the white reference and the detected markers (scaled by 1.5 to cover their
+quiet zone) out of glare (D-043); other white parts of a target, such as a printed frame, are
+not known to the library and must be passed in `glare_exclude`.
+For white subjects: limit the check to the surface of interest, or leave the subject out
+(`AnalysisConfig.glare_region`, a mask or rectangle), or raise `GlareThresholds.min_value`
+(user guide 4.2).
 
 L4. **Noise** estimates include texture energy that survives the Immerkaer operator; on busy
 textures sigma is overestimated (edge exclusion removes only the strongest 10 % gradients).
@@ -68,8 +82,11 @@ applied by phone cameras outside the chart's range.
 L9. **Quadrilateral detection** expects one dominant object contrasting with its background,
 fully inside the frame (objects touching the border are ignored).
 
-L10. **Formats.** HEIC/HEIF and AVIF (common on iPhones) are refused; add `pillow-heif` later
-if needed. Alpha is dropped, not composited. Only the first frame (index 0) of multi-frame files is
+L10. **Formats.** HEIC/HEIF and AVIF (common on iPhones) are refused by `load_image`, even
+when a Pillow plugin that decodes them is registered, and cannot be put in
+`LoadLimits.allowed_formats` (D-041); a caller who decodes them must pass the upright sRGB
+array itself. Only still-image `ftyp` brands are named HEIF/AVIF; other ISO-BMFF files (MP4,
+QuickTime, 3GP, camera raw) are "unrecognised". Alpha is dropped, not composited. Only the first frame (index 0) of multi-frame files is
 decoded and analysed; files with more than `LoadLimits.max_frames` (default 64) frames are
 refused. The frame limit is not a time limit: there are no cooperative deadlines yet (CORE-03).
 
@@ -83,7 +100,10 @@ L13. **Metadata presence is tag-based.** `metadata_present` reports kinds from k
 the GPS IFD pointer, XMP/IPTC/comment blocks in their standard containers (JPEG APP1/APP13/COM,
 PNG text chunks, TIFF tags 700/33723, WebP XMP) and ICC. Vendor-specific blocks outside these
 containers, and identifying content inside pixels (faces, plates, text), are not detected. The
-library reports metadata but cannot strip it: there is no save API yet (IO-08).
+library reports metadata; `save_clean` / `strip_metadata` (D-042) write a copy without any of
+it by re-encoding the decoded pixels, so blocks the library does not recognise are dropped as
+well. The copy is 8-bit RGB, alpha dropped, first frame only, and a JPEG copy loses one more
+compression generation; pixel content (faces, plates, text) is not touched.
 
 L14. **Pillow's own bomb guard** can refuse a header before the library's `max_pixels` check;
 the error then carries `limit_name="decoder_max_pixels"` (Pillow's `MAX_IMAGE_PIXELS`) and no

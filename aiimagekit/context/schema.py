@@ -23,7 +23,7 @@ from typing import Any
 from ..core.types import Verdict
 
 SCHEMA_ID = "aiimagekit.visual_context"
-SCHEMA_VERSION = "1.3.0"
+SCHEMA_VERSION = "1.4.0"
 
 
 class Severity(StrEnum):

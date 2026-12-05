@@ -137,8 +137,42 @@ def test_blur_verdict_threshold_is_a_parameter() -> None:
 def test_bad_blur_parameters() -> None:
     with pytest.raises(InvalidParameterError):
         reblur_score(np.zeros((16, 16), np.uint8), sigma=0.2)
+    for bad in (0.0, 1.01, -1.0, float("nan")):
+        with pytest.raises(InvalidParameterError):
+            assess_blur(np.zeros((16, 16), np.uint8), max_score=bad)
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"max_blur_score": 0.0},
+        {"max_blur_score": -1.0},
+        {"max_blur_score": 1.01},
+        {"max_blur_score": float("nan")},
+        {"max_noise_sigma": -5.0},
+        {"max_noise_sigma": 0.0},
+        {"max_noise_sigma": float("inf")},
+        {"max_noise_sigma": float("nan")},
+        {"blur_reblur_sigma": 0.2},
+        {"blur_reblur_sigma": 6.0},
+    ],
+)
+def test_quality_thresholds_validate_at_construction(kw: dict[str, float]) -> None:
     with pytest.raises(InvalidParameterError):
-        assess_blur(np.zeros((16, 16), np.uint8), max_score=1.0)
+        QualityThresholds(**kw)  # type: ignore[arg-type]
+
+
+def test_max_blur_score_one_turns_the_blur_verdict_off() -> None:
+    heavy = cv2.GaussianBlur(detailed_bgr(3), (0, 0), 6.0)
+    assert assess_quality(heavy).blur.verdict is Verdict.FAIL
+    off = assess_quality(heavy, QualityThresholds(max_blur_score=1.0))
+    assert off.blur.score.value == pytest.approx(1.0, abs=0.05)
+    assert off.blur.verdict is Verdict.PASS
+    flat = np.full((64, 64, 3), 128, np.uint8)
+    assert (
+        assess_quality(flat, QualityThresholds(max_blur_score=1.0)).blur.verdict
+        is Verdict.NOT_MEASURED
+    )
 
 
 # ---------- exposure ----------
@@ -216,6 +250,96 @@ def test_isolated_hot_pixels_are_ignored() -> None:
     img[10, 10] = img[50, 70] = 255
     assert assess_glare(img).n_regions == 0
     assert assess_glare(img, GlareThresholds(min_blob_px=1)).n_regions == 2
+
+
+def _light_matte_texture(seed: int = 0) -> np.ndarray:
+    """256 x 256 grey squares (16 px) of values 200..248: light, matte, nothing clipped."""
+    rng = np.random.default_rng(seed)
+    cells = rng.integers(200, 249, size=(16, 16)).astype(np.uint8)
+    grey = np.kron(cells, np.ones((16, 16), np.uint8))
+    return np.repeat(grey[:, :, None], 3, axis=2)
+
+
+def test_light_matte_subject_is_not_glare() -> None:
+    """Downstream report (D-039): a light-grey matte texture failed glare at defaults."""
+    img = _light_matte_texture()
+    assert img.max() == 248
+    rep = assess_glare(img)
+    assert rep.fraction.value == 0.0
+    assert rep.verdict is Verdict.PASS
+    assert assess_quality(img).glare.verdict is Verdict.PASS
+    # The pre-D-039 rule (no clipped core needed) counts every bright colourless pixel.
+    legacy = assess_glare(img, GlareThresholds(min_core_value=None))
+    assert legacy.fraction.value == pytest.approx(np.mean(img[..., 0] >= 240), abs=1e-12)
+    assert 0.10 < legacy.fraction.value < 0.30
+    assert legacy.verdict is Verdict.FAIL
+    # The documented workaround works for both rules.
+    for core in (None, 250):
+        th = GlareThresholds(min_value=249, min_core_value=core)
+        assert assess_glare(img, th).fraction.value == 0.0
+
+
+def test_highlight_on_a_light_subject_is_still_glare() -> None:
+    img = _light_matte_texture()
+    m = disc_mask(img.shape[:2], 128, 128, 20)
+    img[m] = 254  # a clipped specular spot on the light subject
+    rep = assess_glare(img)
+    assert rep.n_regions >= 1
+    assert rep.fraction.value is not None
+    assert rep.fraction.value >= m.mean()  # the spot plus bright subject pixels it touches
+    assert rep.verdict is Verdict.FAIL
+
+
+def test_core_level_never_below_min_value() -> None:
+    img = np.full((64, 64, 3), 90, np.uint8)
+    img[10:30, 10:30] = 252
+    # min_value above the core level: the core level becomes min_value.
+    assert assess_glare(img, GlareThresholds(min_value=253)).n_regions == 0
+    assert assess_glare(img, GlareThresholds(min_value=252)).n_regions == 1
+    with pytest.raises(InvalidParameterError):
+        GlareThresholds(min_core_value=0)
+    with pytest.raises(InvalidParameterError):
+        GlareThresholds(min_core_value=256)
+
+
+def test_glare_region_limits_the_check_and_the_denominator() -> None:
+    img = np.full((100, 200, 3), 90, np.uint8)
+    img[20:40, 20:40] = 255  # 400 px of glare in the left half
+    whole = assess_glare(img)
+    assert whole.fraction.value == pytest.approx(400 / 20_000)
+    assert whole.checked_px == 20_000
+    assert not whole.region
+    left = assess_glare(img, region=(0, 0, 100, 100))
+    assert left.fraction.value == pytest.approx(400 / 10_000)
+    assert left.checked_px == 10_000
+    assert left.region
+    right = np.zeros(img.shape[:2], bool)
+    right[:, 100:] = True
+    rep = assess_glare(img, region=right)
+    assert rep.fraction.value == 0.0
+    assert rep.verdict is Verdict.PASS
+    assert rep.to_dict()["region"] is True
+    empty = assess_glare(img, region=np.zeros(img.shape[:2], bool))
+    assert empty.verdict is Verdict.NOT_MEASURED
+    assert empty.checked_px == 0
+    with pytest.raises(InvalidParameterError):
+        assess_glare(img, region=np.zeros((5, 5), bool))
+
+
+def test_glare_region_is_scaled_with_the_analysis_image() -> None:
+    img = np.full((800, 1600, 3), 90, np.uint8)
+    img[100:200, 100:200] = 255  # glare in the left half only
+    th = QualityThresholds(analysis_side=400)  # scale 0.25
+    whole = assess_quality(img, th)
+    assert whole.glare.fraction.value == pytest.approx(10_000 / (800 * 1600), rel=0.02)
+    right = assess_quality(img, th, glare_region=(800, 0, 800, 800))
+    assert right.glare.fraction.value == 0.0
+    assert right.glare.checked_px == 200 * 200
+    mask = np.zeros(img.shape[:2], bool)
+    mask[:, :800] = True
+    left = assess_quality(img, th, glare_region=mask)
+    assert left.glare.fraction.value == pytest.approx(10_000 / (800 * 800), rel=0.02)
+    assert left.blur.to_dict() == whole.blur.to_dict()  # other checks see the whole image
 
 
 # ---------- noise ----------

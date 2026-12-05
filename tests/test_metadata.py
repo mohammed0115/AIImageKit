@@ -130,10 +130,12 @@ def test_exif_identifying_tags_written_by_pillow() -> None:
     exif[0x010F] = "Maker"  # Make
     exif[0x0132] = "2026:01:01 00:00:00"  # DateTime
     exif[0x013B] = SECRET  # Artist
-    sub = exif.get_ifd(0x8769)
-    sub[0xA431] = SECRET  # BodySerialNumber
-    sub[0xA420] = SECRET  # ImageUniqueID
-    sub[0x927C] = SECRET.encode()  # MakerNote
+    # Assigned as a dict: Pillow 11.0 does not serialise a sub-IFD created with get_ifd().
+    exif[0x8769] = {
+        0xA431: SECRET,  # BodySerialNumber
+        0xA420: SECRET,  # ImageUniqueID
+        0x927C: SECRET.encode(),  # MakerNote
+    }
     buf = io.BytesIO()
     Image.fromarray(np.zeros((16, 16, 3), np.uint8)).save(buf, format="JPEG", exif=exif.tobytes())
     got = load_image(buf.getvalue())

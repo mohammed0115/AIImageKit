@@ -7,6 +7,12 @@ from dataclasses import dataclass, field
 from .exceptions import InvalidParameterError
 
 DEFAULT_FORMATS: frozenset[str] = frozenset({"JPEG", "PNG", "WEBP", "TIFF", "BMP"})
+#: Formats ``load_image`` always refuses, whatever ``allowed_formats`` says (D-041). Their
+#: decoders are Pillow plugins (pillow-heif, Pillow's AVIF plugin) that the library has not
+#: validated: they handle EXIF orientation and colour (nclx) differently from the library's
+#: own path, so orientation, sRGB conversion and metadata records could be wrong. Decode such
+#: files yourself and pass the pixel array to ``analyze``.
+UNSUPPORTED_FORMATS: frozenset[str] = frozenset({"HEIF", "AVIF"})
 
 
 @dataclass(frozen=True)
@@ -32,3 +38,9 @@ class LoadLimits:
                 raise InvalidParameterError(f"{name} must be positive")
         if not self.allowed_formats:
             raise InvalidParameterError("allowed_formats must not be empty")
+        refused = sorted(self.allowed_formats & UNSUPPORTED_FORMATS)
+        if refused:
+            raise InvalidParameterError(
+                f"{', '.join(refused)} cannot be allowed: not supported by load_image (D-041); "
+                "decode the file yourself and pass the pixel array"
+            )

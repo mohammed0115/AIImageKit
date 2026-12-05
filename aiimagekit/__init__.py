@@ -40,7 +40,7 @@ from .core import (
     Verdict,
 )
 from .geometry import MarkerLayout
-from .io import LoadedImage, load_image
+from .io import LoadedImage, load_image, save_clean, strip_metadata
 from .quality import QualityThresholds, assess_quality
 
 __all__ = [
@@ -71,6 +71,8 @@ __all__ = [
     "delta_e_2000",
     "estimate_illuminant",
     "load_image",
+    "save_clean",
+    "strip_metadata",
     "validate_context",
     "white_balance",
 ]
