@@ -37,6 +37,11 @@ Added
 - Glare limited to a region: `assess_glare(region=)`, `assess_quality(glare_region=)`,
   `AnalysisConfig.glare_region` (mask or `(x, y, width, height)` in image pixels); the
   fraction is relative to the region, an empty region is `not_measured`.
+- `analyze` leaves the white reference and the detected markers with their quiet zone out
+  of the glare check (D-043; `exclude_known_from_glare=True` by default,
+  `marker_glare_margin` 1.5) and accepts an explicit `AnalysisConfig.glare_exclude`.
+  **Behaviour change:** scenes with markers or a white reference can now pass glare where
+  they failed; `quality.glare.region` is then `true`.
 - `GlareReport.checked_px` and `.region`; VisualContext schema 1.3.0 -> 1.4.0 (additive:
   `quality.glare.checked_px`, `quality.glare.region`).
 - `aiimagekit.core.Region` and `region_mask` (moved from `aiimagekit.color.measure`, which

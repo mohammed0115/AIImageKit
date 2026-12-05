@@ -42,6 +42,9 @@ no longer glare, but:
   pixel) or lower it;
 - the cue is brightness only: there is no polarisation, multi-view or local-contrast test,
   so a highlight and a clipped white patch cannot be told apart.
+`analyze` leaves the white reference and the detected markers (scaled by 1.5 to cover their
+quiet zone) out of glare (D-043); other white parts of a target, such as a printed frame, are
+not known to the library and must be passed in `glare_exclude`.
 For white subjects: limit the check to the surface of interest, or leave the subject out
 (`AnalysisConfig.glare_region`, a mask or rectangle), or raise `GlareThresholds.min_value`
 (user guide 4.2).

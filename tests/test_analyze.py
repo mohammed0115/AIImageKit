@@ -233,3 +233,40 @@ def test_glare_region_in_analysis_config() -> None:
     msgs = [f.message for f in aik.analyze(img, inside).findings if f.code == "quality.glare"]
     assert msgs
     assert "glare region" in msgs[0]
+
+
+def test_marker_quiet_zones_are_left_out_of_glare() -> None:
+    """Downstream report (D-043): white marker margins read as ~6 % glare."""
+    img = view_plane(render_plane()).frame
+    off = aik.AnalysisConfig(marker_layout=marker_layout(), exclude_known_from_glare=False)
+    glare_off = aik.analyze(img, off).to_dict()["quality"]["glare"]
+    assert glare_off["verdict"] == "fail"
+    assert glare_off["fraction"]["value"] > 0.03
+    ctx = aik.analyze(img, aik.AnalysisConfig(marker_layout=marker_layout()))
+    glare = ctx.to_dict()["quality"]["glare"]
+    assert glare["verdict"] == "pass"
+    assert glare["fraction"]["value"] == 0.0
+    assert glare["region"] is True
+    assert "quality.glare" not in _codes(ctx)
+
+
+def test_white_reference_and_explicit_exclusion_are_left_out_of_glare() -> None:
+    from aiimagekit.quality import GlareThresholds
+
+    img = detailed_bgr(5)
+    img[40:140, 40:240] = 242  # a white reference that passes its own check (L* ~ 95)
+    legacy = aik.QualityThresholds(glare=GlareThresholds(min_core_value=None))
+    ref = (40, 40, 200, 100)
+    assert "quality.glare" in _codes(aik.analyze(img, aik.AnalysisConfig(quality=legacy)))
+    cfg = aik.AnalysisConfig(quality=legacy, white_reference=ref)
+    assert "quality.glare" not in _codes(aik.analyze(img, cfg))
+    kept = aik.AnalysisConfig(quality=legacy, white_reference=ref, exclude_known_from_glare=False)
+    assert "quality.glare" in _codes(aik.analyze(img, kept))
+    explicit = aik.AnalysisConfig(quality=legacy, glare_exclude=ref)
+    assert "quality.glare" not in _codes(aik.analyze(img, explicit))
+    # Region and exclusion combine: everything excluded -> not measured.
+    h, w = img.shape[:2]
+    empty = aik.AnalysisConfig(glare_region=ref, glare_exclude=(0, 0, w, h))
+    assert aik.analyze(img, empty).to_dict()["quality"]["glare"]["verdict"] == "not_measured"
+    with pytest.raises(aik.InvalidParameterError):
+        aik.AnalysisConfig(marker_glare_margin=0.5)

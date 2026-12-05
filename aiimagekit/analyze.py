@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+import cv2
 import numpy as np
 import numpy.typing as npt
 
@@ -25,7 +26,6 @@ from .color.illuminant import (
     method_spread_deg,
 )
 from .color.measure import (
-    Region,
     WhiteReferenceThresholds,
     check_white_reference,
     measure_region,
@@ -37,11 +37,18 @@ from .color.white_balance import (
     white_balance,
 )
 from .context.schema import Finding, Severity, VisualContext
+from .core.exceptions import InvalidParameterError
 from .core.limits import LoadLimits
-from .core.types import Verdict, advisory, as_bgr, worst
+from .core.types import BoolArray, Region, Verdict, advisory, as_bgr, region_mask, worst
 from .exposure_names import EXPOSURE_FINDINGS
 from .geometry.homography import apply_homography, local_scale
-from .geometry.markers import MarkerLayout, PlanePose, detect_markers, estimate_plane_pose
+from .geometry.markers import (
+    DetectedMarker,
+    MarkerLayout,
+    PlanePose,
+    detect_markers,
+    estimate_plane_pose,
+)
 from .geometry.quad import QuadDetection, detect_quad
 from .io.loader import LoadedImage, Source, load_image
 from .quality.report import QualityThresholds, assess_quality
@@ -84,6 +91,14 @@ class AnalysisConfig:
     #: the surface of interest, or ``~subject_mask`` to leave out a white subject. The glare
     #: fraction is then relative to the region. ``None``: the whole image.
     glare_region: Region | None = None
+    #: Image-pixel region left out of the glare check (mask or rectangle), on top of
+    #: ``glare_region``.
+    glare_exclude: Region | None = None
+    #: Leave out of the glare check what ``analyze`` already knows is bright on purpose: the
+    #: ``white_reference`` region and every detected marker with its white quiet zone
+    #: (the marker square scaled by ``marker_glare_margin`` about its centre). D-043.
+    exclude_known_from_glare: bool = True
+    marker_glare_margin: float = 1.5
     #: Marker positions on the plane of interest (enables plane pose / colour chart).
     marker_layout: MarkerLayout | None = None
     min_markers: int = 2
@@ -100,6 +115,38 @@ class AnalysisConfig:
     white_thresholds: WhiteReferenceThresholds = field(default_factory=WhiteReferenceThresholds)
     #: Chart-free white balance (optional; never needed for the default path).
     white_balance: WhiteBalanceSettings | None = None
+
+    def __post_init__(self) -> None:
+        if not 1.0 <= self.marker_glare_margin <= 4.0:
+            raise InvalidParameterError("marker_glare_margin must be in [1, 4]")
+
+
+def _glare_mask(
+    shape: tuple[int, ...], cfg: AnalysisConfig, found: list[DetectedMarker]
+) -> Region | None:
+    """The glare region of ``cfg``: ``glare_region`` minus ``glare_exclude`` minus (when
+    ``exclude_known_from_glare``) the white reference and the detected markers with margin.
+    None when nothing restricts the check."""
+    hw = (int(shape[0]), int(shape[1]))
+    out: BoolArray | None = None if cfg.glare_region is None else region_mask(hw, cfg.glare_region)
+    drop = np.zeros(hw, dtype=bool)
+    if cfg.glare_exclude is not None:
+        drop |= region_mask(hw, cfg.glare_exclude)
+    if cfg.exclude_known_from_glare:
+        if cfg.white_reference is not None:
+            drop |= region_mask(hw, cfg.white_reference)
+        if found:
+            canvas = np.zeros(hw, dtype=np.uint8)
+            for m in found:
+                c = m.corners.mean(axis=0)
+                poly = c + (m.corners - c) * cfg.marker_glare_margin
+                cv2.fillPoly(canvas, [np.round(poly).astype(np.int32)], 1)
+            drop |= canvas.astype(bool)
+    if not drop.any():
+        return out
+    base = np.ones(hw, dtype=bool) if out is None else out
+    result: BoolArray = base & ~drop
+    return result
 
 
 def _image_section(bgr: npt.NDArray[Any], loaded: LoadedImage | None) -> dict[str, Any]:
@@ -241,8 +288,12 @@ def analyze(
                 )
             )
 
+    found: list[DetectedMarker] = []
+    if cfg.marker_layout is not None:
+        found = detect_markers(bgr, cfg.marker_layout.dictionary)
+
     # ---- quality
-    q = assess_quality(bgr, cfg.quality, cfg.glare_region)
+    q = assess_quality(bgr, cfg.quality, _glare_mask(bgr.shape[:2], cfg, found))
     findings += _quality_findings(q)
 
     # ---- geometry
@@ -250,7 +301,6 @@ def analyze(
     markers_out: list[dict[str, Any]] = []
     geo_verdicts: list[Verdict] = []
     if cfg.marker_layout is not None:
-        found = detect_markers(bgr, cfg.marker_layout.dictionary)
         markers_out = [m.to_dict() for m in found]
         pose = estimate_plane_pose(found, cfg.marker_layout, cfg.min_markers)
         if pose is None:

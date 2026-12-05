@@ -416,6 +416,10 @@ ctx = aik.analyze(img, aik.AnalysisConfig(glare_region=~subject))
 strict_glare = aik.QualityThresholds(glare=GlareThresholds(min_value=249))
 ctx = aik.analyze(img, aik.AnalysisConfig(quality=strict_glare))
 
+# 4) Leave out a region explicitly. The white reference and detected markers (with their
+#    white quiet zone) are left out automatically (exclude_known_from_glare=True).
+ctx = aik.analyze(img, aik.AnalysisConfig(glare_exclude=(0, 0, 120, 80)))
+
 # The rule before D-039 (every bright colourless pixel) is still available:
 legacy = GlareThresholds(min_core_value=None)
 ```
