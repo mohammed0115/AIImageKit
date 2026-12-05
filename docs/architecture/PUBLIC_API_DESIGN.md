@@ -18,8 +18,9 @@ Before 1.0 everything is provisional; the list below is the intended 1.0 surface
 ## 2. Import and package surface
 
 ```python
-import aiimagekit as aik            # cheap: no cv2 model loads, no onnxruntime import
-aik.__version__                     # from installed metadata (mvp-a has _version.py)
+import aiimagekit as aik  # cheap: no cv2 model loads, no onnxruntime import
+
+aik.__version__  # from installed metadata (mvp-a has _version.py)
 ```
 Top-level re-exports are lazy (PEP 562), as in AIDatasetKit.
 
@@ -64,8 +65,9 @@ Top-level re-exports are lazy (PEP 562), as in AIDatasetKit.
 
 ```python
 from aiimagekit import analyze
-ctx = analyze("sample.jpg")                 # VisualContext, schema 1.x
+
+ctx = analyze("sample.jpg")  # VisualContext, schema 1.x
 if ctx.verdict == "fail":
-    print(ctx.summary())                     # short, agent-friendly text
-payload = ctx.to_dict()                      # JSON-safe, versioned
+    print(ctx.summary())  # short, agent-friendly text
+payload = ctx.to_dict()  # JSON-safe, versioned
 ```
