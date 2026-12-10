@@ -42,7 +42,8 @@ def test_family_dimensions_and_names() -> None:
     assert "feat.hog.hog_143" in names
     assert "feat.texture.lbp_9" in names
     for fam in FEATURE_FAMILIES.values():
-        assert fam.normalisation and fam.description
+        assert fam.normalisation
+        assert fam.description
         assert fam.columns == tuple(f"feat.{fam.name}.{n}" for n in fam.names)
 
 
@@ -102,7 +103,8 @@ def test_flat_image_known_values() -> None:
     assert all(f[f"feat.edges.orient_hist_{i}"] == 0.0 for i in range(8))
     assert f["feat.color.chromatic_share"] == 0.0
     assert f["feat.color.l_std"] == 0.0
-    assert abs(f["feat.color.a_mean"]) < 1e-3 and abs(f["feat.color.b_mean"]) < 1e-3
+    assert abs(f["feat.color.a_mean"]) < 1e-3
+    assert abs(f["feat.color.b_mean"]) < 1e-3
     assert f["feat.color.l_hist_4"] == 1.0  # L* 53.6 in bin [50, 62.5)
     assert f["feat.size.log2_width"] == pytest.approx(np.log2(70), abs=1e-6)
     assert f["feat.size.log2_aspect"] == pytest.approx(np.log2(70 / 50), abs=1e-6)
@@ -122,7 +124,8 @@ def test_histograms_are_shares() -> None:
     orient = sum(f[f"feat.edges.orient_hist_{i}"] for i in range(8))
     assert orient == pytest.approx(1.0, abs=1e-5)
     hog = [f[f"feat.hog.hog_{i:03d}"] for i in range(144)]
-    assert min(hog) >= 0.0 and max(hog) <= 1.0
+    assert min(hog) >= 0.0
+    assert max(hog) <= 1.0
 
 
 def test_colour_and_orientation_respond_to_content() -> None:
