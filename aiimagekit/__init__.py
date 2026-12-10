@@ -14,7 +14,9 @@ Subpackages: ``core`` (errors, limits, types), ``io`` (safe loading), ``quality`
 ``geometry``, ``color``, ``context`` (result schema), ``enhance`` (denoise, exposure
 correction; for display, never measured on: ``from aiimagekit.enhance import enhance``),
 ``dataset`` (index and check a folder of images; not imported here:
-``from aiimagekit.dataset import index_dataset, check_dataset``).
+``from aiimagekit.dataset import index_dataset, check_dataset``), ``guidance`` (the
+plain-language block of every result and its wording table) and ``capabilities`` (the
+machine-readable registry for agents and tools: ``from aiimagekit import capabilities``).
 """
 
 from ._version import __version__
