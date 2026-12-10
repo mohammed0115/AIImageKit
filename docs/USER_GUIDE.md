@@ -20,6 +20,7 @@ Contents
    - [4.7 Enhancing images](#47-enhancing-images)
    - [4.8 Index a folder of images (dataset)](#48-index-a-folder-of-images-dataset)
    - [4.9 Check a dataset: decoding, near-duplicates, leakage, balance](#49-check-a-dataset-decoding-near-duplicates-leakage-balance)
+   - [4.10 Image features as a table (records)](#410-image-features-as-a-table-records)
 5. [Deciding accept or retake](#5-deciding-accept-or-retake)
 6. [Errors](#6-errors)
 7. [Accuracy and limits in plain words](#7-accuracy-and-limits-in-plain-words)
@@ -1239,6 +1240,198 @@ tells whether a QA file belongs to an index. JSON Schema:
 source checkout: `python tools/check_dataset.py shapes --out qa.jsonl` (exit code 1 when an
 image cannot be used, a limit was reached or images leak between splits).
 
+### 4.10 Image features as a table (records)
+
+`build_records(index, qa)` turns a checked dataset into a table a tabular machine-learning
+library can train on: **one row per distinct usable image** (QA status `ok`; images that do
+not decode are left out and counted), joined with the index and the QA on `image_id`, with
+classical image features as columns. Every column has a **role** from a closed set, written
+to a sidecar `schema.json` next to the CSV, so that the tool reading it knows what it may
+train on:
+
+| Role | Columns | Use |
+|---|---|---|
+| `id` | `image_id` | row key; never a model input |
+| `path` | `relpath` (the image's first file) | find the file; never a model input |
+| `target` | `label` | what to predict (empty: unlabelled) |
+| `group` | `group_id` (section 4.9) | keep a group in one fold |
+| `split` | `split` | the dataset's own split; re-split by group when it leaks |
+| `feature` | `feat.<family>.<name>` | the model inputs, and nothing else |
+| `qa` | `status`, `cluster_id`, `low_detail`, `leak`, `label_conflict`, the quality verdicts and numbers | filter rows; never a model input |
+| `meta` | `n_files`, `format`, `mode`, `width`, `height`, `phash` | facts about the file |
+
+The features (`aiimagekit.features`, numpy and OpenCV only, no model) have a fixed length
+for any image size and stable names. All but `size` are computed on a working copy whose
+longer side is 256 pixels:
+
+| Family | Values | What | Normalisation |
+|---|---|---|---|
+| `color` | 24 | CIELAB mean and spread of L*, a*, b*; mean chroma; share of chromatic pixels; 8-bin L* histogram; 8-bin hue histogram | Lab units / 100; histogram shares |
+| `texture` | 10 | rotation-invariant uniform local binary patterns (8 neighbours) | shares, sum 1 |
+| `edges` | 10 | mean gradient, edge density, 8-bin gradient orientation histogram | magnitude / (4 x 255); shares |
+| `hog` | 144 | histogram of oriented gradients of a 64 x 64 grey copy (OpenCV) | L2-Hys per block |
+| `size` | 3 | log2 width, height and aspect (opt-in) | log2 |
+
+The default is `color`, `texture`, `edges`, `hog` (188 values). `size` is opt-in because
+image size often differs between labels for reasons other than the content (devices,
+sources); the quality numbers stay `qa` columns unless you ask for them as features with
+`include_quality_as_features=True` (copied into `feat.quality.*`), for the same reason.
+
+To decode each file only once, pass a `FeatureCollector` to `check_dataset` and then to
+`build_records`:
+
+```python
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from aiimagekit.dataset import (
+    FeatureCollector,
+    build_records,
+    check_dataset,
+    index_dataset,
+    read_records,
+)
+
+# A small dataset: two labels told apart by the direction of their stripes (any images work).
+rng = np.random.default_rng(0)
+
+
+def stripes(direction: str) -> np.ndarray:
+    h, w = rng.integers(64, 160, 2)
+    y, x = np.mgrid[0:h, 0:w]
+    wave = np.sin((y if direction == "across" else x) * rng.uniform(0.2, 0.6))
+    light, dark = rng.integers(140, 256, 3), rng.integers(0, 100, 3)
+    return np.where(wave[..., None] > 0, light, dark).astype(np.uint8)
+
+
+for split, n in [("train", 12), ("val", 4)]:
+    for label in ["across", "down"]:
+        folder = Path("stripes") / split / label
+        folder.mkdir(parents=True, exist_ok=True)
+        for i in range(n):
+            Image.fromarray(stripes(label)).save(folder / f"{i}.png")
+
+index = index_dataset("stripes")
+collector = FeatureCollector()  # default families: color, texture, edges, hog
+qa = check_dataset(index, "stripes", on_decoded=collector)  # one decode per image
+records = build_records(index, qa, features=collector)
+print(len(records.rows), len(records.feature_columns))
+# 32 188
+print(records.columns_with_role("target"), records.columns_with_role("group"))
+# ('label',) ('group_id',)
+print(records.feature_columns[:3])
+# ('feat.color.l_mean', 'feat.color.l_std', 'feat.color.a_mean')
+print(records.summary())
+
+records.write("stripes_records")  # records.csv + schema.json
+assert read_records("stripes_records") == records
+```
+
+The summary:
+
+```text
+Image records (aiimagekit.records 1.0.0)
+Rows: 32 usable image(s); excluded: none
+Columns: id 1, path 1, target 1, group 1, split 1, feature 188, qa 14, meta 6
+Features: 188 (color 24, texture 10, edges 10, hog 144)
+Labels: across 16, down 16
+Groups: 32
+Next steps:
+  - Train on the columns whose role is 'feature' (schema.json) and nothing else: image_id, relpath, split and the qa/meta columns identify or describe files and must never be model inputs.
+  - Use label as the target and group_id as the group column (for example GroupKFold), so identical and near-identical images never straddle folds.
+  - Filter rows on the qa columns (for example blur_verdict, low_detail) if you want; do not train on them.
+  - These classical features (colour, texture, edges, HOG) are a baseline; learned embeddings from a pre-trained network are usually more accurate and are a separate optional extra, not in this version.
+```
+
+`schema.json` describes every column (shortened):
+
+```json
+{
+  "schema": "aiimagekit.records",
+  "schema_version": "1.0.0",
+  "producer": {"name": "aiimagekit", "version": "0.1.0a1"},
+  "index_fingerprint": "...",
+  "rows": 32,
+  "files": {"csv": {"name": "records.csv", "sha256": "...", "bytes": 45415}, "parquet": null},
+  "columns": [
+    {"name": "image_id", "role": "id", "dtype": "string", "nullable": false,
+     "description": "SHA-256 of the file bytes (the index image_id)",
+     "family": null, "normalisation": null},
+    {"name": "feat.color.l_mean", "role": "feature", "dtype": "float64", "nullable": false,
+     "description": "CIELAB (D65, sRGB) statistics and histograms of the working image",
+     "family": "color",
+     "normalisation": "L*, a*, b* and chroma in CIELAB units / 100 (L* in [0, 1], ..."},
+    "..."
+  ],
+  "feature_families": [{"name": "color", "dims": 24, "...": "..."}, "..."],
+  "settings": {"features": ["color", "texture", "edges", "hog"],
+               "include_quality_as_features": false},
+  "excluded": {},
+  "caveats": [],
+  "next_steps": ["..."]
+}
+```
+
+**Training on it.** Select the inputs by role, never by guessing from names, and group the
+folds by `group_id`. With pandas and scikit-learn (neither is a dependency of this library):
+
+```python
+import json
+
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GroupKFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+schema = json.load(open("stripes_records/schema.json", encoding="utf-8"))
+role = {c["name"]: c["role"] for c in schema["columns"]}
+features = [name for name, r in role.items() if r == "feature"]
+text = {c["name"]: str for c in schema["columns"] if c["dtype"] == "string"}
+frame = pd.read_csv("stripes_records/records.csv", dtype=text, keep_default_na=False)
+model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
+scores = cross_val_score(
+    model, frame[features], frame["label"], groups=frame["group_id"], cv=GroupKFold(n_splits=4)
+)
+print(len(features), scores.mean())
+# 188 1.0
+```
+
+(The stripes are easy on purpose; on real images expect much less, see below.)
+
+**Other ways in.** `build_records(index, qa, features=["color", "size"], root="stripes")`
+decodes the images again instead of using a collector (for a QA read from a file): each
+file's SHA-256 is checked again and an image that changed or no longer decodes is left
+out (`excluded`, `recheck_*`). A QA built on another index is refused
+(`index_fingerprint` differs). `features=[]` writes the QA columns only.
+`aiimagekit.features.extract_features(bgr)` gives the features of one in-memory image.
+
+**Files.** `write(folder)` writes `records.csv` (UTF-8 without BOM, header row, `\n` line
+ends, empty cell = no value, `true`/`false`) and `schema.json` (sorted keys, no absolute
+paths or times: the same records give the same bytes); `write(folder, parquet=True)` adds
+`records.parquet` when the optional `pyarrow` package is installed. A text cell starting
+with `=`, `+`, `-`, `@`, a tab or a carriage return (or an apostrophe) is written with an
+apostrophe in front, so a spreadsheet program does not run it as a formula; numbers are
+never escaped, and `read_records` removes the apostrophe again. `schema.json` names the
+CSV's SHA-256, and `read_records` refuses a CSV that does not match it. JSON Schema of the
+sidecar: [`docs/records.schema.json`](records.schema.json) (`validate_records_schema` also
+checks the closed role set, exactly one `id` column, and that a column is a `feature`
+exactly when its name starts with `feat.`). From a source checkout, index, check and
+records in one command: `python tools/build_records.py stripes --out stripes_records`
+(exit code 1 when an image was excluded, a limit was reached or images leak between
+splits).
+
+**Speed.** On a 4-core laptop CPU the default features cost about 21 ms per 640 x 480 image
+on top of the 7-8 ms decode (colour 16 ms, edges 6, texture 4, HOG 2) and about 70 ms for a
+12 MP image already in memory. The collector keeps about 1.5 kB per image in memory.
+
+**What it is not.** These are classical, hand-designed features: a baseline that captures
+colour, texture and edge direction, not what an object is. Learned embeddings from a
+pre-trained network are usually far more accurate on real photos; they need a model
+download and are a separate optional extra, not in this version (limitations L21).
+
 ## 5. Deciding accept or retake
 
 Rules of thumb:
@@ -1443,6 +1636,9 @@ The full list is in `docs/limitations.md`; the essentials:
 - **Dataset check** finds near-duplicates by a 64-bit perceptual hash: mirrored, rotated
   or heavily cropped copies are not found, and very similar but different shots can be
   joined; clusters are candidates to look at (limitations L20).
+- **Image records** carry classical features (colour, texture, edges, HOG): a baseline, not
+  learned embeddings; train on the `feature` columns only and group folds by `group_id`
+  (limitations L21).
 - **Performance.** On a 4-core laptop CPU, 12 MP: about 0.5 s for the quality checks on an
   array, 1.6 s from JPEG bytes, and 8-11 s with chart-free white balance (limitations L12;
   measure on your hardware with `python tools/benchmark_analyze.py`); markers and charts add

@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+Added (image features and records, plan phase I3, D-059..D-064)
+- `aiimagekit.features`: classical image features with a fixed length and stable names
+  `feat.<family>.<name>` (numpy + OpenCV, no new dependency): `color` (CIELAB statistics,
+  L* and hue histograms, 24), `texture` (uniform LBP, 10), `edges` (gradient magnitude,
+  edge density, orientation histogram, 10), `hog` (OpenCV HOG on 64 x 64, 144), `size`
+  (log2 width/height/aspect, 3, opt-in); `extract_features`, `feature_vector`,
+  `feature_names`, `FEATURE_FAMILIES`.
+- `check_dataset(on_decoded=hook)`: per decoded image hook (read-only pixels) for a single
+  decode pass; `FeatureCollector` collects features through it.
+- `aiimagekit.dataset.build_records(index, qa, features=, include_quality_as_features=,
+  root=, load_limits=)`: one row per usable image with `image_id`, `relpath`, `label`,
+  `split`, `group_id`, features and QA/meta columns (`leak`, `label_conflict` flags);
+  refuses a QA built on another index. `ImageRecords`: roles, `feature_matrix`,
+  `caveats`, `next_steps`, `summary`, `write(folder, parquet=)`; `read_records`.
+- Schema `aiimagekit.records` 1.0.0: `records.csv` + sidecar `schema.json` (producer, index
+  fingerprint, rows, CSV SHA-256 and dialect, per-column role from the closed set `id, path,
+  target, group, split, feature, qa, meta`, dtype, family, normalisation);
+  `docs/records.schema.json`, `validate_records_schema`. Parquet only if `pyarrow` is
+  installed.
+- `tools/build_records.py`: index, check and records in one command (source checkout).
+- CI job `interop`: records and features tests with pandas, scikit-learn and pyarrow.
+
+Changed
+- **Behaviour change:** `DatasetIndex.to_csv` escapes text cells that start with `=`, `+`,
+  `-`, `@`, tab, carriage return or `'` with a leading `'` (formula injection, D-063).
+
 Added (dataset check, plan phase I2, D-054..D-058)
 - `aiimagekit.dataset.check_dataset(index, root, hamming_threshold=, quality=,
   quality_thresholds=, limits=, load_limits=)`: decodes every distinct usable image of a

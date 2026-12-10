@@ -85,3 +85,57 @@ def handle_upload(uploaded_file) -> dict:
 
 Not provided (stays in the consumer): video tracking, mosaicking, coverage maps, the
 "capture complete" gate, products/sessions/UI.
+
+## Image records for a downstream tabular library (`aiimagekit.records` 1.0.0)
+
+`aiimagekit.dataset.build_records` (user guide 4.10) writes a folder with `records.csv`, a
+sidecar `schema.json` and, optionally, `records.parquet`. This is the contract a library
+that trains on tables can rely on, without importing AIImageKit (and without AIImageKit
+importing it):
+
+1. **Read `schema.json` first** and check it: `schema == "aiimagekit.records"`, major
+   `schema_version == 1`. Its JSON Schema is [`records.schema.json`](records.schema.json);
+   in Python, `aiimagekit.dataset.validate_records_schema` adds the rules a JSON Schema
+   cannot state simply (below).
+2. **Check the data file.** `files.csv.name` is a plain file name in the same folder, and
+   `files.csv.sha256` / `files.csv.bytes` must match it; `rows` is the number of data rows.
+   `files.parquet` is a file name or `null` (the Parquet file holds the same columns, with
+   text not escaped).
+3. **Use each column by its role, never by its name or position.** `columns` lists every
+   column in file order with `name`, `role`, `dtype` (`string`, `float64`, `int64`,
+   `bool`), `nullable`, `description`, and for features `family` and `normalisation`.
+   Roles form a closed set:
+
+   | Role | Meaning | May be a model input? |
+   |---|---|---|
+   | `id` | row key (exactly one column) | no |
+   | `path` | where the image file is (at most one) | no |
+   | `target` | what to predict (at most one) | it is the label |
+   | `group` | rows of one group must stay in one fold (at most one) | no; pass it as the group column |
+   | `split` | the producer's own train/val/test assignment (at most one) | no |
+   | `feature` | model inputs (exactly the columns named `feat.*`; `float64`) | **yes, these only** |
+   | `qa` | checks for filtering rows (status, verdicts, quality numbers, flags) | no |
+   | `meta` | facts about the file (format, size, hash) | no |
+
+   A loader that treats "every column except the target" as features would train on file
+   ids, paths and capture facts: a model can then learn which file or which camera, not
+   what is in the image. Select `role == "feature"`, take `role == "target"` as the target
+   and `role == "group"` as the group column for cross-validation (grouped k-fold), so
+   identical and near-identical images never straddle folds. Unknown roles must be
+   refused, not guessed (a new role is a MAJOR schema change).
+4. **Parse the CSV by the sidecar's `csv` block:** UTF-8 without BOM, comma, double-quote
+   quoting, header row equal to the column names, empty cell = null (only where
+   `nullable`), booleans `true`/`false`, floats in Python `repr` form (finite, rounded to
+   6 decimals for the extracted features). Text cells that start with `=`, `+`, `-`, `@`,
+   tab, carriage return or an apostrophe carry one extra leading apostrophe (formula
+   injection guard); remove exactly one leading apostrophe from `string` cells. Numeric
+   cells are never escaped.
+5. **Respect the caveats.** `caveats` (stable codes `records.*`) and `next_steps` are plain
+   language for a person; `excluded` counts the images left out by status;
+   `index_truncated` / `qa_truncated` mean the table is incomplete.
+   `index_fingerprint` ties the table to the dataset index it was built from.
+
+What a consumer should not assume: the features are classical (colour, texture, edges,
+HOG), comparable only between files written with the same `settings.features`; deep
+embeddings are not part of version 1. The producer version is in `producer.version`;
+the same records give byte-identical files for the same library and OpenCV build.

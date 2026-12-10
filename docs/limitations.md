@@ -209,8 +209,11 @@ L19. **Dataset index** (`aiimagekit.dataset`, D-049..D-053).
   paths is not checked against the file system: on case-insensitive systems `A.PNG` and
   `a.png` name the same file.
 - Files that change while the walk runs are not detected (no re-check after reading).
-- `to_csv` writes file names and labels as they are: a value starting with `=`, `+`, `-` or
-  `@` can be read as a formula by spreadsheet programs. Open the CSV as text, or use JSONL.
+- `to_csv` escapes text cells that start with `=`, `+`, `-`, `@`, a tab, a carriage return
+  or an apostrophe with a leading apostrophe (D-063), so the CSV shows such names with an
+  extra `'`; it is an export for people and spreadsheets, `to_jsonl` stays the lossless
+  file. Spreadsheet programs differ: other triggers (for example a cell starting with a
+  full-width `＝`) are not escaped.
 - Hashing reads every byte of every image once, so the walk is bound by disk speed; no
   timing has been measured yet.
 
@@ -243,3 +246,33 @@ L20. **Dataset check** (`check_dataset`, D-054..D-058).
   link counts in the caveat are over the listed leaks.
 - Labels are compared as text (NFC): labels that differ only in case or spaces are separate
   labels here (the index caveat `dataset.similar_labels` names them).
+
+L21. **Image features and records** (`aiimagekit.features`, `build_records`, D-059..D-064).
+- The features are classical and hand-designed (colour statistics and histograms, local
+  binary patterns, gradient orientation, HOG): a baseline that sees colour, texture and edge
+  direction, not objects or their parts. On real photos learned embeddings are usually far
+  more accurate; they need a pre-trained model (a download) and are not in this version.
+  GLCM texture statistics are not included either (no scikit-image dependency).
+- Values are computed on a working copy (longer side 256 px; HOG on a 64 x 64 copy that
+  ignores the aspect ratio): detail finer than that scale is lost, and texture and edge
+  values of a small image that is enlarged are smoother than those of a large one.
+  Colour assumes the decoded pixels are sRGB (`load_image` converts with the ICC profile).
+- The local binary pattern uses the 3 x 3 square (diagonal neighbours at distance sqrt 2),
+  not an interpolated circle; it is not rotation-invariant for arbitrary angles.
+- Rounding to 6 decimals and OpenCV's resize/HOG arithmetic make the values byte-identical
+  for the same library and OpenCV build; another OpenCV build can differ in the last
+  digits. Features from different `settings.features` or library versions are not
+  comparable column by column.
+- One row per distinct image: when the files of one image carry different labels or splits,
+  the row takes its first file's (by relpath) and is flagged `label_conflict` / `leak`.
+  Rows without a label are kept (empty target); drop them before training a classifier.
+- The `FeatureCollector` keeps all vectors in memory (about 1.5 kB per image with the
+  default families: about 300 MB for 200 000 images). Feature extraction is sequential and
+  has no deadline (about 21 ms per 640 x 480 image on a 4-core laptop CPU, measured once on
+  generated images).
+- `include_quality_as_features=True` and the `size` family describe the capture, not the
+  content: if they differ by label, a model can score well for the wrong reason. Quality
+  numbers are empty where they were not measured (images below 8 x 8 px, or a blur check
+  that reports `not_measured`), so those feature cells are empty too.
+- The end-to-end training test uses generated stripe patterns that are easy on purpose; it
+  proves the contract (roles, groups, parsing), not accuracy on real images (L0).
