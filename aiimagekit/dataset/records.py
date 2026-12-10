@@ -35,13 +35,14 @@ from ..features.classical import (
     feature_names,
     feature_vector,
 )
+from ..guidance import Guidance, build_guidance, next_step_text, summary_text
 from ._csv import ESCAPE_MARK, FORMULA_PREFIXES, escape_text, unescape_text
-from .model import Caveat, DatasetIndex, ImageRecord
+from .model import Caveat, DatasetIndex, ImageRecord, _caveat
 from .qa import index_fingerprint, read_and_decode
 from .qa_model import QUALITY_CHECKS, DatasetQA, QAImage
 
 RECORDS_SCHEMA_ID = "aiimagekit.records"
-RECORDS_SCHEMA_VERSION = "1.0.0"
+RECORDS_SCHEMA_VERSION = "1.1.0"
 
 #: Closed set of column roles. ``id``: the row key (``image_id``); ``path``: where the file
 #: is; ``target``: what to predict (``label``); ``group``: rows that must stay in one fold
@@ -328,126 +329,80 @@ class ImageRecords:
         return sum(1 for v in self.column(name) if predicate(v))
 
     def caveats(self) -> tuple[Caveat, ...]:
-        """Remarks about the records as a whole, most important first."""
+        """Remarks about the records as a whole, most important first (words from
+        ``aiimagekit.guidance.WORDING``)."""
         out: list[Caveat] = []
         n = len(self.rows)
         if not n:
-            out.append(Caveat("records.empty", "No usable image: the records have no rows."))
+            out.append(_caveat("records.empty"))
         if self.index_truncated or self.qa_truncated:
-            out.append(
-                Caveat(
-                    "records.incomplete",
-                    "A limit stopped the index or the check: the records are INCOMPLETE.",
-                )
-            )
+            out.append(_caveat("records.incomplete"))
         if self.excluded:
             listed = ", ".join(f"{k} {v}" for k, v in self.excluded.items())
             out.append(
-                Caveat(
-                    "records.excluded",
-                    f"{sum(self.excluded.values())} image(s) are not in the records ({listed}).",
-                )
+                _caveat("records.excluded", count=sum(self.excluded.values()), listed=listed)
             )
         if not n:
             return tuple(out)
         leaks = self._count("leak", bool)
         if leaks:
-            out.append(
-                Caveat(
-                    "records.leak",
-                    f"{leaks} row(s) belong to a group with files in more than one split: "
-                    "the split column leaks; split or cross-validate by group_id instead.",
-                )
-            )
+            out.append(_caveat("records.leak", count=leaks))
         conflicts = self._count("label_conflict", bool)
         if conflicts:
-            out.append(
-                Caveat(
-                    "records.label_conflict",
-                    f"{conflicts} row(s) are identical or near-identical to images with "
-                    "another label; their label is the first file's and may be wrong.",
-                )
-            )
+            out.append(_caveat("records.label_conflict", count=conflicts))
         unlabelled = self._count("label", lambda v: v is None)
         if unlabelled:
-            out.append(
-                Caveat(
-                    "records.unlabelled",
-                    f"{unlabelled} row(s) have no label (empty target).",
-                )
-            )
+            out.append(_caveat("records.unlabelled", count=unlabelled))
         labels = {v for v in self.column("label") if v is not None}
         if len(labels) == 1:
-            out.append(Caveat("records.single_label", "Only one label: nothing to classify."))
+            out.append(_caveat("records.single_label"))
         groups = len(set(self.column("group_id")))
         if groups < MIN_GROUPS:
-            out.append(
-                Caveat(
-                    "records.few_groups",
-                    f"Only {groups} group(s): grouped cross-validation needs at least as "
-                    "many groups as folds.",
-                )
-            )
+            out.append(_caveat("records.few_groups", count=groups))
         if not self.feature_columns:
-            out.append(Caveat("records.no_features", "No feature columns were requested."))
+            out.append(_caveat("records.no_features"))
         if "size" in self.families:
-            out.append(
-                Caveat(
-                    "records.size_features",
-                    "Size features are included: when sizes differ by label for reasons "
-                    "other than the content (devices, sources), a model learns the capture.",
-                )
-            )
+            out.append(_caveat("records.size_features"))
         if self.include_quality_as_features:
             missing = sum(
                 1
                 for r in self.to_rows()
                 if any(r[f"feat.{QUALITY_FAMILY}.{q}"] is None for q in QUALITY_CHECKS.values())
             )
-            text = (
-                "Quality numbers are features: they describe the capture (sharpness, light, "
-                "noise), and a model can learn capture differences between labels."
-            )
-            if missing:
-                text += f" {missing} row(s) have empty quality features (not measured)."
-            out.append(Caveat("records.quality_features", text))
+            parts = ("missing",) if missing else ()
+            out.append(_caveat("records.quality_features", *parts, count=missing))
         return tuple(out)
 
     def next_steps(self) -> tuple[str, ...]:
         """Suggested actions (plain language)."""
-        codes = {c.code for c in self.caveats()}
-        steps: list[str] = []
+        codes = [c.code for c in self.caveats()]
+        steps: list[str | None] = []
         if "records.excluded" in codes:
-            steps.append(
-                "Fix or remove the images that were excluded (see the QA), then run again."
-            )
+            steps.append(next_step_text("records.excluded"))
         if self.rows:
-            steps.append(
-                "Train on the columns whose role is 'feature' (schema.json) and nothing "
-                "else: image_id, relpath, split and the qa/meta columns identify or describe "
-                "files and must never be model inputs."
-            )
-            steps.append(
-                "Use label as the target and group_id as the group column (for example "
-                "GroupKFold), so identical and near-identical images never straddle folds."
-            )
-        if "records.unlabelled" in codes:
-            steps.append("Drop the rows without a label before training a classifier.")
-        if "records.leak" in codes:
-            steps.append("Do not use the split column as it is: re-split by group_id.")
-        if "records.label_conflict" in codes:
-            steps.append("Review the rows with label_conflict = true and fix their labels.")
+            steps.append(next_step_text("records.advice.feature_role"))
+            steps.append(next_step_text("records.advice.target_group"))
+        steps += [next_step_text(c) for c in codes if c != "records.excluded"]
         if self.rows:
-            steps.append(
-                "Filter rows on the qa columns (for example blur_verdict, low_detail) if "
-                "you want; do not train on them."
-            )
-            steps.append(
-                "These classical features (colour, texture, edges, HOG) are a baseline; "
-                "learned embeddings from a pre-trained network are usually more accurate and "
-                "are a separate optional extra, not in this version."
-            )
-        return tuple(steps)
+            steps.append(next_step_text("records.advice.qa_filter"))
+            steps.append(next_step_text("records.advice.baseline"))
+        return tuple(dict.fromkeys(s for s in steps if s))
+
+    def guidance(self) -> Guidance:
+        """Summary, caveats and next steps (the ``guidance`` block of the sidecar)."""
+        caveats = self.caveats()
+        return build_guidance(
+            summary_text(
+                "records",
+                rows=len(self.rows),
+                features=len(self.feature_columns),
+                groups=len(set(self.column("group_id"))),
+                excluded=sum(self.excluded.values()),
+                caveats=len(caveats),
+            ),
+            (c.message for c in caveats),
+            self.next_steps(),
+        )
 
     def summary(self) -> str:
         """A few plain-language lines: rows, columns by role, caveats, next steps."""
@@ -533,6 +488,7 @@ class ImageRecords:
             "qa_truncated": self.qa_truncated,
             "caveats": [c.to_dict() for c in self.caveats()],
             "next_steps": list(self.next_steps()),
+            "guidance": self.guidance().to_dict(),
         }
 
     def write(self, folder: str | os.PathLike[str], *, parquet: bool = False) -> None:

@@ -11,6 +11,10 @@ over the checks that ran, except that an *advisory* check, one whose failure is 
 WARNING finding (noise, white reference, chart-free white balance), does not make them
 ``fail``; it is listed in the section's ``warnings`` instead. ``not_measured`` always
 propagates. So a top-level ``fail`` always comes with at least one ERROR finding.
+
+Since 1.6.0 the dict also holds ``guidance`` (``summary``, ``caveats``, ``next_steps``):
+plain language built from the finding codes through ``aiimagekit.guidance.WORDING``. It is
+optional in the JSON Schema, so 1.5 payloads stay valid.
 """
 
 from __future__ import annotations
@@ -21,9 +25,20 @@ from enum import StrEnum
 from typing import Any
 
 from ..core.types import Verdict
+from ..guidance import (
+    GUIDANCE_JSON_SCHEMA,
+    Guidance,
+    build_guidance,
+    caveat_text,
+    codes_of_kind,
+    meaning,
+    next_step_text,
+    summary_text,
+    validate_guidance,
+)
 
 SCHEMA_ID = "aiimagekit.visual_context"
-SCHEMA_VERSION = "1.5.0"
+SCHEMA_VERSION = "1.6.0"
 
 
 class Severity(StrEnum):
@@ -32,42 +47,8 @@ class Severity(StrEnum):
     ERROR = "error"
 
 
-#: Every finding code the library can emit, with its meaning.
-FINDING_CODES: dict[str, str] = {
-    "quality.blur": "image is blurred (re-blur score above limit)",
-    "quality.motion_blur": "blur is strongly directional: camera or subject moved",
-    "quality.underexposed": "image too dark or shadows crushed",
-    "quality.overexposed": "image too bright or highlights clipped",
-    "quality.glare": "specular highlights (glare) cover more than the allowed area",
-    "quality.noise": "noise level above limit",
-    "geometry.no_markers": "a marker layout was given but too few markers were found",
-    "geometry.pose_extrapolated": "plane pose rests on few markers: far regions are extrapolated",
-    "geometry.pose_inconsistent": (
-        "the plane pose disagrees with many detected marker corners (fewer than half are "
-        "inliers, or the RMS error over all corners exceeds the inlier threshold): lens "
-        "distortion or bad detections; plane measurements are unreliable"
-    ),
-    "geometry.region_unmapped": (
-        "a region was given in plane coordinates but no plane pose was found: it is not "
-        "measured (its colour entry is null, glare / blur there are not measured)"
-    ),
-    "geometry.no_quad": "quadrilateral detection was requested but none was found",
-    "color.not_calibrated": "a chart was given but could not be measured",
-    "color.calibration_failed": "chart Delta-E after correction exceeds the limit",
-    "color.white_reference_failed": "white reference shows a cast, bad exposure or uneven light",
-    "color.white_balance_unreliable": (
-        "chart-free white balance was not applied or is flagged: the scene does not fit the "
-        "estimation method, or the neutral reference is clipped or not uniform"
-    ),
-    "color.cast_estimated": (
-        "chart-free estimate of a colour cast in the light (relative, not a colorimetric value)"
-    ),
-    "input.warning": "something was changed or assumed while loading the image",
-    "input.identifying_metadata": (
-        "the file carries metadata that can identify a person, place or device (e.g. GPS); "
-        "only the kinds are reported, never the values"
-    ),
-}
+#: Every finding code the library can emit, with its meaning (from ``aiimagekit.guidance``).
+FINDING_CODES: dict[str, str] = {code: meaning(code) for code in codes_of_kind("finding")}
 
 
 @dataclass(frozen=True)
@@ -103,7 +84,27 @@ class VisualContext:
             "geometry": self.geometry,
             "color": self.color,
             "findings": [f.to_dict() for f in self.findings],
+            "guidance": self.guidance().to_dict(),
         }
+
+    def guidance(self) -> Guidance:
+        """Summary, caveats and next steps in plain language, from the findings' codes
+        (``aiimagekit.guidance.WORDING``)."""
+        count = {s: sum(1 for f in self.findings if f.severity is s) for s in Severity}
+        steps = [next_step_text(f.code) for f in self.findings]
+        if self.verdict is Verdict.NOT_MEASURED:
+            steps.append(next_step_text("visual_context.advice.not_measured"))
+        return build_guidance(
+            summary_text(
+                "visual_context",
+                verdict=self.verdict.value,
+                errors=count[Severity.ERROR],
+                warnings=count[Severity.WARNING],
+                infos=count[Severity.INFO],
+            ),
+            (caveat_text(f.code, message=f.message) for f in self.findings),
+            steps,
+        )
 
     def to_json(self, indent: int | None = None) -> str:
         return json.dumps(
@@ -176,6 +177,7 @@ JSON_SCHEMA: dict[str, Any] = {
                 },
             },
         },
+        "guidance": GUIDANCE_JSON_SCHEMA,
         "findings": {
             "type": "array",
             "items": {
@@ -223,6 +225,8 @@ def validate_context(data: dict[str, Any]) -> list[str]:
                 errors.append(f"missing color.white_balance.{req}")
         if wb.get("verdict") not in _VERDICTS:
             errors.append("bad color.white_balance.verdict")
+    if "guidance" in data:
+        errors += validate_guidance(data["guidance"])
     for section in ("quality", "geometry", "color"):
         v = data[section].get("verdict") if isinstance(data[section], dict) else None
         if v not in _VERDICTS:

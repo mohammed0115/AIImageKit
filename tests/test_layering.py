@@ -10,17 +10,18 @@ import aiimagekit
 PKG = Path(aiimagekit.__file__).resolve().parent
 
 #: subpackage -> subpackages it may import (itself always allowed). Top-level modules
-#: (``analyze``, ``evaluate``) are the facade and may import everything.
+#: (``analyze``, ``evaluate``) are the facade and may import everything; ``guidance`` is a
+#: leaf (the wording table) that imports nothing from the package.
 ALLOWED: dict[str, set[str]] = {
     "core": set(),
     "io": {"core"},
     "quality": {"core"},
     "geometry": {"core"},
-    "context": {"core"},
+    "context": {"core", "guidance"},
     "color": {"core", "geometry"},
     "enhance": {"core", "quality", "color"},
     "features": {"core", "color"},
-    "dataset": {"core", "io", "quality", "features", "_version"},  # _version: a constant
+    "dataset": {"core", "io", "quality", "features", "_version", "guidance"},
 }
 
 
@@ -67,3 +68,9 @@ def test_layering_check_sees_violations() -> None:
     assert _targets("import aiimagekit.color.chart\n", "io") == {"color"}
     assert _targets("from aiimagekit.io import load_image\n", "core") == {"io"}
     assert _targets("from .types import Verdict\n", "core") == {"core"}
+
+
+def test_guidance_is_a_leaf() -> None:
+    """The wording table imports nothing from the package, so every layer may use it."""
+    source = (PKG / "guidance.py").read_text("utf-8")
+    assert _targets(source, "guidance") == set()

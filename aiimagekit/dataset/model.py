@@ -17,10 +17,11 @@ from typing import Any
 
 from .._version import __version__
 from ..core.exceptions import InvalidParameterError
+from ..guidance import Guidance, build_guidance, caveat_text, next_step_text, summary_text
 from ._csv import escape_text
 
 SCHEMA_ID = "aiimagekit.dataset_index"
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 
 #: Status of one record: ``ok`` means the file is an allowed image format whose header was
 #: read within the load limits (pixel data is not decoded at this stage).
@@ -209,6 +210,11 @@ class WalkStats:
         }
 
 
+def _caveat(code: str, *parts: str, **values: Any) -> Caveat:
+    """The caveat ``code`` with its words from ``aiimagekit.guidance.WORDING``."""
+    return Caveat(code, caveat_text(code, *parts, **values))
+
+
 def _sorted_counts(counter: Counter[str]) -> dict[str, int]:
     return {k: counter[k] for k in sorted(counter)}
 
@@ -270,34 +276,23 @@ class DatasetIndex:
     # ---- plain language ------------------------------------------------------------------
 
     def caveats(self) -> tuple[Caveat, ...]:
-        """Remarks about the dataset as a whole, most important first."""
+        """Remarks about the dataset as a whole, most important first (words from
+        ``aiimagekit.guidance.WORDING``)."""
         out: list[Caveat] = []
         ok = self.ok_records
         if not self.records:
-            out.append(Caveat("dataset.empty", "No image files were found under the root."))
+            out.append(_caveat("dataset.empty"))
         if self.truncated:
-            out.append(
-                Caveat(
-                    "dataset.truncated",
-                    "A limit stopped the walk: the index is INCOMPLETE "
-                    "(see the walk.max_* / manifest.max_rows problems).",
-                )
-            )
+            out.append(_caveat("dataset.truncated"))
         bad = len(self.records) - len(ok)
         if bad:
             statuses = {k: v for k, v in self.counts_by_status().items() if k != "ok"}
             listed = ", ".join(f"{k} {v}" for k, v in statuses.items())
-            out.append(Caveat("dataset.problem_files", f"{bad} file(s) cannot be used ({listed})."))
+            out.append(_caveat("dataset.problem_files", count=bad, listed=listed))
         dups = self.duplicates()
         if dups:
             n_files = sum(len(v) for v in dups.values())
-            out.append(
-                Caveat(
-                    "dataset.duplicate_files",
-                    f"{len(dups)} image_id(s) appear more than once ({n_files} files with "
-                    "identical bytes).",
-                )
-            )
+            out.append(_caveat("dataset.duplicate_files", ids=len(dups), files=n_files))
             by_id: dict[str, list[ImageRecord]] = defaultdict(list)
             for r in self.records:
                 if r.image_id in dups:
@@ -306,122 +301,74 @@ class DatasetIndex:
                 1 for rs in by_id.values() if len({r.split for r in rs if r.split}) > 1
             )
             if cross_split:
-                out.append(
-                    Caveat(
-                        "dataset.duplicates_across_splits",
-                        f"{cross_split} of them sit in more than one split: identical images "
-                        "in training and evaluation make scores look better than they are.",
-                    )
-                )
+                out.append(_caveat("dataset.duplicates_across_splits", count=cross_split))
             cross_label = sum(
                 1 for rs in by_id.values() if len({r.label for r in rs if r.label}) > 1
             )
             if cross_label:
-                out.append(
-                    Caveat(
-                        "dataset.duplicates_across_labels",
-                        f"{cross_label} of them carry different labels: at least one label "
-                        "is wrong.",
-                    )
-                )
+                out.append(_caveat("dataset.duplicates_across_labels", count=cross_label))
         labels = self.counts_by_label()
         if self.label_source != "none":
             unlabelled = sum(1 for r in ok if r.label is None)
             if unlabelled:
-                out.append(
-                    Caveat(
-                        "dataset.unlabelled",
-                        f"{unlabelled} usable image(s) have no label.",
-                    )
-                )
+                out.append(_caveat("dataset.unlabelled", count=unlabelled))
             if len(labels) == 1:
                 (only,) = labels
-                out.append(
-                    Caveat(
-                        "dataset.single_label",
-                        f"Only one label was found ({only!r}). If that folder only holds the "
-                        "images, index with labels='none'.",
-                    )
-                )
+                out.append(_caveat("dataset.single_label", label=only))
             few = [f"{k} ({v})" for k, v in labels.items() if v < FEW_IMAGES_PER_LABEL]
             if few:
                 out.append(
-                    Caveat(
+                    _caveat(
                         "dataset.few_images_per_label",
-                        f"Labels with fewer than {FEW_IMAGES_PER_LABEL} usable images: "
-                        + ", ".join(few)
-                        + ".",
+                        limit=FEW_IMAGES_PER_LABEL,
+                        listed=", ".join(few),
                     )
                 )
             if len(labels) > 1:
                 hi, lo = max(labels.values()), min(labels.values())
                 if hi / lo >= IMBALANCE_RATIO:
-                    out.append(
-                        Caveat(
-                            "dataset.label_imbalance",
-                            f"The largest label has {hi / lo:.0f}x as many images as the "
-                            f"smallest ({hi} vs {lo}).",
-                        )
-                    )
+                    out.append(_caveat("dataset.label_imbalance", ratio=hi / lo, high=hi, low=lo))
             folded: dict[str, list[str]] = defaultdict(list)
             for k in labels:
                 folded[" ".join(k.casefold().split())].append(k)
             similar = [v for v in folded.values() if len(v) > 1]
             if similar:
                 pairs = "; ".join(" / ".join(repr(x) for x in v) for v in similar)
-                out.append(
-                    Caveat(
-                        "dataset.similar_labels",
-                        f"Labels that differ only in case or spaces: {pairs}.",
-                    )
-                )
+                out.append(_caveat("dataset.similar_labels", pairs=pairs))
         formats = self.counts_by_format()
         if len(formats) > 1:
-            out.append(
-                Caveat(
-                    "dataset.mixed_formats",
-                    "Mixed file formats ("
-                    + ", ".join(f"{k} {v}" for k, v in formats.items())
-                    + "): lossy JPEG next to lossless files can become a shortcut a model "
-                    "learns instead of the content.",
-                )
-            )
+            listed = ", ".join(f"{k} {v}" for k, v in formats.items())
+            out.append(_caveat("dataset.mixed_formats", listed=listed))
         modes = self.counts_by_mode()
         if len(modes) > 1:
-            out.append(
-                Caveat(
-                    "dataset.mixed_modes",
-                    "Mixed pixel modes ("
-                    + ", ".join(f"{k} {v}" for k, v in modes.items())
-                    + "): convert to one mode (for example RGB) before training.",
-                )
-            )
+            listed = ", ".join(f"{k} {v}" for k, v in modes.items())
+            out.append(_caveat("dataset.mixed_modes", listed=listed))
         return tuple(out)
 
     def next_steps(self) -> tuple[str, ...]:
         """Suggested actions (plain language, derived from the caveats)."""
-        codes = {c.code for c in self.caveats()}
-        steps: list[str] = []
-        if "dataset.truncated" in codes:
-            steps.append("Raise the limit in IndexLimits or index a smaller folder.")
-        if "dataset.problem_files" in codes:
-            steps.append("Fix or remove the files listed under problems with status not 'ok'.")
-        if "dataset.duplicate_files" in codes:
-            steps.append(
-                "Review index.duplicates(): keep one copy, or keep copies in the same split."
-            )
+        steps = [next_step_text(c.code) for c in self.caveats()]
         if self.records and self.split_source == "none":
-            steps.append(
-                "No split was given: when you make one, keep identical images (same "
-                "image_id) in the same split."
-            )
+            steps.append(next_step_text("dataset.advice.no_split"))
         if self.records:
-            steps.append(
-                "Exact duplicates are found here; to decode every image and find "
-                "near-duplicates, leakage between splits and class balance, run "
-                "check_dataset(index, root)."
-            )
-        return tuple(steps)
+            steps.append(next_step_text("dataset.advice.check"))
+        return tuple(dict.fromkeys(s for s in steps if s))
+
+    def guidance(self) -> Guidance:
+        """Summary, caveats and next steps (the ``guidance`` block of ``to_dict()``)."""
+        caveats = self.caveats()
+        return build_guidance(
+            summary_text(
+                "dataset",
+                files=len(self.records),
+                layout=self.layout,
+                usable=len(self.ok_records),
+                labels=len(self.counts_by_label()),
+                caveats=len(caveats),
+            ),
+            (c.message for c in caveats),
+            self.next_steps(),
+        )
 
     def summary(self) -> str:
         """A few plain-language lines: what was found, caveats, next steps."""
@@ -498,6 +445,7 @@ class DatasetIndex:
                 "by_problem": self.counts_by_problem(),
             },
             "caveats": [c.to_dict() for c in self.caveats()],
+            "guidance": self.guidance().to_dict(),
         }
 
     def to_dict(self) -> dict[str, Any]:

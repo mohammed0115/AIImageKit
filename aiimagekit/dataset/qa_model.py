@@ -16,10 +16,11 @@ from typing import Any
 
 from .._version import __version__
 from ..core.exceptions import InvalidParameterError
-from .model import FEW_IMAGES_PER_LABEL, IMBALANCE_RATIO, Caveat
+from ..guidance import Guidance, build_guidance, meaning, next_step_text, summary_text
+from .model import FEW_IMAGES_PER_LABEL, IMBALANCE_RATIO, Caveat, _caveat
 
 QA_SCHEMA_ID = "aiimagekit.dataset_qa"
-QA_SCHEMA_VERSION = "1.0.0"
+QA_SCHEMA_VERSION = "1.1.0"
 
 #: Status of one distinct image after decoding. ``ok``: decoded within the load limits, hash
 #: and quality computed. ``changed``: the bytes on disk no longer have the index's SHA-256.
@@ -70,12 +71,21 @@ QUALITY_CHECKS: dict[str, str] = {
     "glare": "glare_fraction",
     "noise": "noise_sigma",
 }
-#: Codes of ``DatasetQA.limits_reached``.
+#: Codes of ``DatasetQA.limits_reached`` and their meaning (caveat ``qa.<code>``).
 LIMIT_CODES: dict[str, str] = {
-    "max_images": "QALimits.max_images reached: later images were not decoded (not_checked)",
-    "max_pair_checks": "QALimits.max_pair_checks reached: the near-duplicate search stopped",
-    "max_listed": "QALimits.max_listed reached: not every leak or label conflict is listed",
+    code: meaning(f"qa.{code}") for code in ("max_images", "max_pair_checks", "max_listed")
 }
+#: Caveats whose next steps come before the group_id advice.
+_FIRST_STEP_CODES = frozenset(
+    {
+        "qa.index_truncated",
+        "qa.max_images",
+        "qa.max_pair_checks",
+        "qa.max_listed",
+        "qa.no_images",
+        "qa.decode_problems",
+    }
+)
 
 #: Per-label median pixel counts differing by this factor or more are named in the caveats.
 SIZE_RATIO = 2.0
@@ -391,77 +401,42 @@ class DatasetQA:
     # ---- plain language ------------------------------------------------------------------
 
     def caveats(self) -> tuple[Caveat, ...]:
-        """Remarks about the dataset as a whole, most important first."""
+        """Remarks about the dataset as a whole, most important first (words from
+        ``aiimagekit.guidance.WORDING``)."""
         out: list[Caveat] = []
         if self.index_truncated:
-            out.append(
-                Caveat(
-                    "qa.index_truncated",
-                    "The index was INCOMPLETE (a walk limit was reached): so is this check.",
-                )
-            )
+            out.append(_caveat("qa.index_truncated"))
         for code in self.limits_reached:
-            out.append(Caveat(f"qa.{code}", LIMIT_CODES[code] + "."))
+            out.append(_caveat(f"qa.{code}"))
         if not self.images:
-            out.append(Caveat("qa.no_images", "The index has no usable image to check."))
+            out.append(_caveat("qa.no_images"))
         bad = Counter(i.status for i in self.images if i.status not in ("ok", "not_checked"))
         if bad:
             listed = ", ".join(f"{k} {v}" for k, v in sorted(bad.items()))
-            out.append(
-                Caveat(
-                    "qa.decode_problems",
-                    f"{sum(bad.values())} image(s) indexed as ok cannot be used after "
-                    f"decoding ({listed}).",
-                )
-            )
+            out.append(_caveat("qa.decode_problems", count=sum(bad.values()), listed=listed))
         if self.leaks_total:
             kinds = Counter(k for g in self.leaks for k in g.links)
             listed = ", ".join(f"{k} {kinds[k]}" for k in LINKS if kinds[k])
-            out.append(
-                Caveat(
-                    "qa.split_leakage",
-                    f"{self.leaks_total} group(s) of identical or near-identical images sit in "
-                    f"more than one split (links: {listed}): scores measured on the "
-                    "evaluation split look better than they are.",
-                )
-            )
+            out.append(_caveat("qa.split_leakage", count=self.leaks_total, listed=listed))
         if self.label_conflicts_total:
-            out.append(
-                Caveat(
-                    "qa.label_conflicts",
-                    f"{self.label_conflicts_total} cluster(s) of identical or near-identical "
-                    "images carry more than one label: at least one label is wrong, or the "
-                    "labels depend on something the pixels do not show.",
-                )
-            )
+            out.append(_caveat("qa.label_conflicts", count=self.label_conflicts_total))
         dups = self.exact_duplicate_images()
         if dups:
-            out.append(
-                Caveat(
-                    "qa.exact_duplicates",
-                    f"{dups} image(s) are stored in more than one file (identical bytes).",
-                )
-            )
+            out.append(_caveat("qa.exact_duplicates", count=dups))
         clusters = self.clusters()
         if clusters:
             n = sum(len(v) for v in clusters.values())
             out.append(
-                Caveat(
+                _caveat(
                     "qa.near_duplicates",
-                    f"{len(clusters)} cluster(s) join {n} distinct images whose perceptual "
-                    f"hashes are within {self.hamming_threshold} bits (re-saved, resized or "
-                    "lightly edited copies, or very similar shots).",
+                    clusters=len(clusters),
+                    images=n,
+                    threshold=self.hamming_threshold,
                 )
             )
         low = sum(1 for i in self.usable_images if i.low_detail)
         if low:
-            out.append(
-                Caveat(
-                    "qa.low_detail",
-                    f"{low} image(s) are nearly uniform: the perceptual hash cannot compare "
-                    "them, so only identical files are found among them.",
-                )
-            )
+            out.append(_caveat("qa.low_detail", count=low))
         labelled = [c for c in self.classes if c.label is not None]
         if self.labelled:
             few = [
@@ -471,11 +446,8 @@ class DatasetQA:
             ]
             if few:
                 out.append(
-                    Caveat(
-                        "qa.few_images_per_label",
-                        f"Labels with fewer than {FEW_IMAGES_PER_LABEL} decoded images: "
-                        + ", ".join(few)
-                        + ".",
+                    _caveat(
+                        "qa.few_images_per_label", limit=FEW_IMAGES_PER_LABEL, listed=", ".join(few)
                     )
                 )
             bal = self.balance()
@@ -483,11 +455,13 @@ class DatasetQA:
             if ratio is not None and ratio >= IMBALANCE_RATIO:
                 big, small = bal["largest"][0], bal["smallest"][0]
                 out.append(
-                    Caveat(
+                    _caveat(
                         "qa.label_imbalance",
-                        f"The largest label has {ratio:.1f}x as many decoded images as the "
-                        f"smallest ({big['label']} {big['decoded']} vs {small['label']} "
-                        f"{small['decoded']}).",
+                        ratio=ratio,
+                        high_label=big["label"],
+                        high=big["decoded"],
+                        low_label=small["label"],
+                        low=small["decoded"],
                     )
                 )
             shrunk = [
@@ -496,14 +470,7 @@ class DatasetQA:
                 if c.counts.get("clusters", 0) < c.counts.get("decoded", 0)
             ]
             if shrunk:
-                out.append(
-                    Caveat(
-                        "qa.duplicates_inflate_labels",
-                        "After merging duplicates, these labels have fewer distinct images: "
-                        + ", ".join(shrunk)
-                        + ".",
-                    )
-                )
+                out.append(_caveat("qa.duplicates_inflate_labels", listed=", ".join(shrunk)))
             med = {
                 c.label: c.size.get("megapixels", {}).get("median")
                 for c in labelled
@@ -515,11 +482,13 @@ class DatasetQA:
                 lo, hi = med[lo_label] or 0.0, med[hi_label] or 0.0
                 if lo > 0 and hi / lo >= SIZE_RATIO:
                     out.append(
-                        Caveat(
+                        _caveat(
                             "qa.size_differs_by_label",
-                            f"Median image size differs between labels by {hi / lo:.1f}x "
-                            f"({hi_label} {hi:.3g} MP vs {lo_label} {lo:.3g} MP): a model can "
-                            "learn the size instead of the content.",
+                            ratio=hi / lo,
+                            high_label=hi_label,
+                            high=hi,
+                            low_label=lo_label,
+                            low=lo,
                         )
                     )
             dominant = {
@@ -529,13 +498,7 @@ class DatasetQA:
             }
             if len(set(dominant.values())) > 1:
                 listed = ", ".join(f"{k} mostly {v}" for k, v in sorted(dominant.items()))
-                out.append(
-                    Caveat(
-                        "qa.format_differs_by_label",
-                        f"The main file format differs between labels ({listed}): "
-                        "compression artefacts can become a shortcut.",
-                    )
-                )
+                out.append(_caveat("qa.format_differs_by_label", listed=listed))
             for check in QUALITY_CHECKS:
                 shares = {c.label: s for c in labelled if (s := c.fail_share(check)) is not None}
                 if len(shares) > 1:
@@ -543,11 +506,12 @@ class DatasetQA:
                     lo_l = min(shares, key=lambda k: (shares[k], k))
                     if shares[hi_l] - shares[lo_l] >= QUALITY_SHARE_GAP:
                         out.append(
-                            Caveat(
+                            _caveat(
                                 f"qa.{check}_differs_by_label",
-                                f"The {check} check fails for {shares[hi_l]:.0%} of {hi_l} "
-                                f"but {shares[lo_l]:.0%} of {lo_l}: image quality can become "
-                                "a shortcut a model learns instead of the content.",
+                                high_share=shares[hi_l],
+                                high_label=hi_l,
+                                low_share=shares[lo_l],
+                                low_label=lo_l,
                             )
                         )
         failing = sum(
@@ -556,82 +520,43 @@ class DatasetQA:
             if "fail" in (i.blur_verdict, i.exposure_verdict, i.glare_verdict)
         )
         if failing:
-            out.append(
-                Caveat(
-                    "qa.quality_failures",
-                    f"{failing} decoded image(s) fail the blur, exposure or glare check under "
-                    "the thresholds used (see the per-label quality numbers).",
-                )
-            )
+            out.append(_caveat("qa.quality_failures", count=failing))
         formats = self.counts_by_format()
         if len(formats) > 1:
-            out.append(
-                Caveat(
-                    "qa.mixed_formats",
-                    "Mixed source formats ("
-                    + ", ".join(f"{k} {v}" for k, v in formats.items())
-                    + ").",
-                )
-            )
+            listed = ", ".join(f"{k} {v}" for k, v in formats.items())
+            out.append(_caveat("qa.mixed_formats", listed=listed))
         modes = self.counts_by_mode()
         if len(modes) > 1:
-            out.append(
-                Caveat(
-                    "qa.mixed_modes",
-                    "Mixed source pixel modes ("
-                    + ", ".join(f"{k} {v}" for k, v in modes.items())
-                    + "): decoding gives 8-bit BGR for all of them.",
-                )
-            )
+            listed = ", ".join(f"{k} {v}" for k, v in modes.items())
+            out.append(_caveat("qa.mixed_modes", listed=listed))
         return tuple(out)
 
     def next_steps(self) -> tuple[str, ...]:
-        """Suggested actions (plain language, derived from the caveats)."""
-        codes = {c.code for c in self.caveats()}
-        steps: list[str] = []
-        if codes & {"qa.index_truncated", "qa.max_images", "qa.max_pair_checks"}:
-            steps.append("Raise the limit that was reached (IndexLimits / QALimits) and re-run.")
-        if "qa.decode_problems" in codes:
-            steps.append(
-                "Re-export or remove the images whose status is not 'ok' (decode_failed, "
-                "changed, ...), then index again."
-            )
+        """Suggested actions (plain language, derived from the caveats): the steps of the
+        limit and decode caveats, then the group_id advice, then the other caveats' steps."""
+        caveats = self.caveats()
+        steps = [next_step_text(c.code) for c in caveats if c.code in _FIRST_STEP_CODES]
         if self.usable_images:
-            steps.append(
-                "Use group_id as the group column when splitting or cross-validating, so "
-                "identical and near-identical images never straddle folds."
-            )
-        if "qa.split_leakage" in codes:
-            steps.append(
-                "Move each group listed under leaks into a single split (or re-split by "
-                "group_id) and measure again: scores from the current split are optimistic."
-            )
-        if "qa.label_conflicts" in codes:
-            steps.append(
-                "Review the clusters under label_conflicts: correct the wrong labels or "
-                "remove the ambiguous images."
-            )
-        if codes & {"qa.exact_duplicates", "qa.near_duplicates"}:
-            steps.append(
-                "Look at the clusters (DatasetQA.clusters()): keep one image per cluster if "
-                "the copies add nothing; near-duplicate clusters are candidates, not proof."
-            )
-        if codes & {"qa.label_imbalance", "qa.few_images_per_label"}:
-            steps.append(
-                "Split with stratification by label, report per-label metrics, and collect "
-                "more images for the smallest labels (or weight them)."
-            )
-        if any(c.endswith("_differs_by_label") for c in codes):
-            steps.append(
-                "Make the labels look alike apart from their content: resize to one size, "
-                "convert to one format, and check that quality does not depend on the label."
-            )
-        if "qa.quality_failures" in codes:
-            steps.append(
-                "Look at the images failing a quality check (blur_verdict, exposure_verdict, "
-                "glare_verdict): retake, remove or keep them on purpose."
-            )
-        return tuple(steps)
+            steps.append(next_step_text("qa.advice.group_id"))
+        steps += [next_step_text(c.code) for c in caveats if c.code not in _FIRST_STEP_CODES]
+        return tuple(dict.fromkeys(s for s in steps if s))
+
+    def guidance(self) -> Guidance:
+        """Summary, caveats and next steps (the ``guidance`` block of ``to_dict()``)."""
+        caveats = self.caveats()
+        return build_guidance(
+            summary_text(
+                "qa",
+                images=len(self.images),
+                usable=len(self.usable_images),
+                leaks=self.leaks_total,
+                conflicts=self.label_conflicts_total,
+                clusters=len(self.clusters()),
+                caveats=len(caveats),
+            ),
+            (c.message for c in caveats),
+            self.next_steps(),
+        )
 
     def summary(self) -> str:
         """A few plain-language lines: what was checked, found, and what to do next."""
@@ -732,6 +657,7 @@ class DatasetQA:
             "balance": self.balance(),
             "caveats": [c.to_dict() for c in self.caveats()],
             "next_steps": list(self.next_steps()),
+            "guidance": self.guidance().to_dict(),
         }
 
     def to_dict(self) -> dict[str, Any]:

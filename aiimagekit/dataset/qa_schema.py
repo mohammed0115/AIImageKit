@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..guidance import GUIDANCE_JSON_SCHEMA, validate_guidance
 from .qa_model import (
     LIMIT_CODES,
     LINKS,
@@ -115,6 +116,7 @@ QA_JSON_SCHEMA: dict[str, Any] = {
         "settings": {"type": "object"},
         "counts": {"type": "object"},
         "balance": {"type": "object"},
+        "guidance": GUIDANCE_JSON_SCHEMA,
         "caveats": {
             "type": "array",
             "items": {
@@ -230,6 +232,8 @@ def validate_qa(data: Any) -> list[str]:
     errors = [f"missing {k}" for k in QA_JSON_SCHEMA["required"] if k not in data]
     if errors:
         return errors
+    if "guidance" in data:
+        errors += validate_guidance(data["guidance"])
     if data["schema"] != QA_SCHEMA_ID:
         errors.append(f"schema is {data['schema']!r}, expected {QA_SCHEMA_ID!r}")
     version = data["schema_version"]

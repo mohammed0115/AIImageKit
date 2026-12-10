@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..guidance import GUIDANCE_JSON_SCHEMA, validate_guidance
 from .records import (
     CSV_DIALECT,
     DTYPES,
@@ -105,6 +106,7 @@ RECORDS_SIDECAR_SCHEMA: dict[str, Any] = {
         "excluded": {"type": "object", "additionalProperties": _INT},
         "index_truncated": _FLAG,
         "qa_truncated": _FLAG,
+        "guidance": GUIDANCE_JSON_SCHEMA,
         "caveats": {
             "type": "array",
             "items": {
@@ -170,6 +172,8 @@ def validate_records_schema(data: Any) -> list[str]:
     errors = [f"missing {k}" for k in RECORDS_SIDECAR_SCHEMA["required"] if k not in data]
     if errors:
         return errors
+    if "guidance" in data:
+        errors += validate_guidance(data["guidance"])
     if data["schema"] != RECORDS_SCHEMA_ID:
         errors.append(f"schema is {data['schema']!r}, expected {RECORDS_SCHEMA_ID!r}")
     version = data["schema_version"]

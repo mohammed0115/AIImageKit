@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..guidance import GUIDANCE_JSON_SCHEMA, validate_guidance
 from .model import (
     LAYOUTS,
     PROBLEM_CODES,
@@ -78,6 +79,7 @@ JSON_SCHEMA: dict[str, Any] = {
                 "by_problem": _COUNTS,
             },
         },
+        "guidance": GUIDANCE_JSON_SCHEMA,
         "caveats": {
             "type": "array",
             "items": {
@@ -132,6 +134,8 @@ def validate_index(data: Any) -> list[str]:
     errors = [f"missing {k}" for k in JSON_SCHEMA["required"] if k not in data]
     if errors:
         return errors
+    if "guidance" in data:
+        errors += validate_guidance(data["guidance"])
     if data["schema"] != SCHEMA_ID:
         errors.append(f"schema is {data['schema']!r}, expected {SCHEMA_ID!r}")
     version = data["schema_version"]

@@ -1,5 +1,5 @@
 {
-  "$id": "aiimagekit.dataset_index/1.0.0",
+  "$id": "aiimagekit.dataset_index/1.1.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "caveats": {
@@ -59,6 +59,32 @@
           "type": "integer"
         }
       },
+      "type": "object"
+    },
+    "guidance": {
+      "additionalProperties": false,
+      "properties": {
+        "caveats": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "next_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "caveats",
+        "next_steps"
+      ],
       "type": "object"
     },
     "label_source": {
