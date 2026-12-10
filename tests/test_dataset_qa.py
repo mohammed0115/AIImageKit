@@ -9,6 +9,9 @@ from __future__ import annotations
 import io
 import itertools
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import cv2
@@ -585,3 +588,20 @@ def test_index_fingerprint_and_group_ids(tmp_path: Path) -> None:
     assert set(groups) == {r.relpath for r in index.records}
     assert groups["train/cat/2.png"] == groups["val/dog/copy.png"]
     assert groups["train/dog/cut.png"] is None
+
+
+def test_command_line_tool(tmp_path: Path) -> None:
+    root = tmp_path / "data"
+    _split_tree(root)
+    out = tmp_path / "qa.jsonl"
+    run = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "check_dataset.py"), str(root), "--out", str(out)],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "Dataset QA" in run.stdout
+    assert DatasetQA.from_jsonl(out).leaks_total == 0
