@@ -19,6 +19,7 @@ ALLOWED: dict[str, set[str]] = {
     "context": {"core"},
     "color": {"core", "geometry"},
     "enhance": {"core", "quality", "color"},
+    "dataset": {"core", "io", "_version"},  # _version: a constant, imports nothing
 }
 
 
