@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+Added (guidance and capabilities, plan phases I4 and I5, D-065..D-069)
+- `aiimagekit.guidance`: `Guidance(summary, caveats, next_steps)` (the shape of the sister
+  tabular library's block) and one wording table `WORDING` keyed by every emitted code
+  (18 finding codes, 47 `dataset.*` / `qa.*` / `records.*` caveat codes, advice and summary
+  entries). `caveats()` / `next_steps()`, `FINDING_CODES` and `LIMIT_CODES` read from it.
+- `guidance()` on `VisualContext`, `DatasetIndex`, `DatasetQA` and `ImageRecords`, and a
+  `guidance` object in their JSON: schemas `aiimagekit.visual_context` 1.6.0,
+  `aiimagekit.dataset_index` 1.1.0, `aiimagekit.dataset_qa` 1.1.0, `aiimagekit.records`
+  1.1.0 (MINOR: the key is optional in the JSON Schemas, older payloads stay valid).
+- `aiimagekit.capabilities`: machine-readable registry of 12 operations
+  (`image.load`, `.analyze`, `.quality`, `.features`, `.evaluate`, `.evaluate_folder`,
+  `.clean_copy`, `image.dataset.index`, `.check`, `.records.build`, `.records.read`,
+  `.records.write`) built from the code: input JSON Schema, output schema id and version,
+  limits with defaults, code families, error codes, side effects, gate and reason, privacy
+  notes, preconditions, example; `available()` via `find_spec`; `export_tools` in three
+  vendor-neutral shapes; `validate_arguments`; `call` with `$step` chaining and approval
+  for gated operations. Schema `aiimagekit.capability/1`, `docs/capability.schema.json`.
+- `ApprovalRequiredError` (code `capability.approval_required`).
+- `ImageResult.to_dict()`, `ImageRecords.to_dict()`; docstrings for `evaluate_image` and
+  `evaluate_folder`.
+- `tools/capabilities.py`: prints the registry or the tool definitions as JSON.
+
+Changed
+- Finding codes, caveats and next steps take their words from `aiimagekit.guidance`; the
+  caveat messages are unchanged, the records next steps now follow the caveat order.
+- The CI `interop` job also runs the capability tests (pyarrow installed).
+
 Added (image features and records, plan phase I3, D-059..D-064)
 - `aiimagekit.features`: classical image features with a fixed length and stable names
   `feat.<family>.<name>` (numpy + OpenCV, no new dependency): `color` (CIELAB statistics,

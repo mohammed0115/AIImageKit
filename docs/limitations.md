@@ -276,3 +276,36 @@ L21. **Image features and records** (`aiimagekit.features`, `build_records`, D-0
   that reports `not_measured`), so those feature cells are empty too.
 - The end-to-end training test uses generated stripe patterns that are easy on purpose; it
   proves the contract (roles, groups, parsing), not accuracy on real images (L0).
+
+L22. **Guidance** (`aiimagekit.guidance`, every top-level result, D-065, D-066).
+- The words are fixed templates chosen per code; they explain a finding or caveat in
+  general terms and can be less specific than the measured values next to them. The
+  values, verdicts and codes stay the evidence.
+- An empty `caveats` list means none of the known risky cases was detected, not that the
+  result is sound for every use. Next steps are suggestions, not decisions.
+- English only; no translation layer.
+- The block is derived and not read back: `from_dict`, `from_jsonl` and `read_records`
+  recompute it. A file written by an earlier 1.x version and re-written keeps the
+  `schema_version` it was read with although it now carries `guidance` (valid either way,
+  since `guidance` is optional in the schemas).
+- Problem codes of single index records (`file.*`, `walk.*`, `manifest.*`) have meanings in
+  `PROBLEM_CODES` but no guidance entries of their own; the index caveats summarise them.
+
+L23. **Capability registry** (`aiimagekit.capabilities`, D-067..D-069).
+- It covers the operations listed in INTEGRATION.md. Array-level helpers and validators are
+  listed in `NOT_CAPABILITIES` with a reason; colour-chart and marker configuration
+  (`AnalysisConfig`) is hidden from the input schemas: `image.analyze` through the registry
+  runs with the default configuration (use the Python API for regions, layouts, charts,
+  white balance).
+- `call()` checks arguments with a small JSON Schema subset (types, enums, required,
+  unknown keys, array sizes, string length); it does not check that paths exist before
+  calling, and does not confine paths to a folder: the host decides which paths an agent
+  may name.
+- The gate is a flag and an exception, not an approval workflow: `approve=True` is set by
+  the host program. Nothing records who approved.
+- `$step` results live in the caller's memory (`results`); there is no session store, so
+  chaining across processes goes through files (`image.dataset.records.write` /
+  `.read`, or the index and QA JSONL through the Python API).
+- `image_pixels` arguments are loaded with the default `LoadLimits`.
+- Availability checks only whether optional packages can be found (`find_spec`), not
+  whether they import or have a compatible version.
