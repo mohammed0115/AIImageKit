@@ -15,11 +15,12 @@ import json
 import os
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 from .._version import __version__
 from ..core.exceptions import (
@@ -29,7 +30,7 @@ from ..core.exceptions import (
     UnsupportedFormatError,
 )
 from ..core.limits import LoadLimits
-from ..io.loader import load_image
+from ..io.loader import LoadedImage, load_image
 from ..quality.report import QualityThresholds, assess_quality
 from .indexer import _inside
 from .model import DatasetIndex, ImageRecord
@@ -50,6 +51,9 @@ MAX_HAMMING_THRESHOLD = 24
 _MAX_DETAIL = 200
 #: ``assess_quality`` needs at least 8 x 8 pixels; smaller images keep null quality fields.
 _MIN_QUALITY_SIDE = 8
+
+#: ``check_dataset(on_decoded=)``: called as ``hook(image_id, bgr)`` once per decoded image.
+DecodedHook = Callable[[str, npt.NDArray[np.uint8]], None]
 
 
 @dataclass(frozen=True)
@@ -103,6 +107,35 @@ def _rounded(value: float | None, digits: int = 6) -> float | None:
     return None if value is None else round(float(value), digits)
 
 
+def read_and_decode(
+    root: str, relpath: str, image_id: str, lim: LoadLimits
+) -> tuple[str, str, LoadedImage | None]:
+    """Read ``relpath`` below ``root``, check its SHA-256 against ``image_id`` and decode it.
+
+    Returns ``("ok", "", image)`` or ``(status, detail, None)`` with a ``QA_STATUSES`` code;
+    never raises for a problem of the file itself."""
+    path = _resolve(root, relpath)
+    if path is None:
+        return "outside_root", "the path leaves the root", None
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(lim.max_bytes + 1)
+    except OSError as exc:
+        return "unreadable", exc.strerror or type(exc).__name__, None
+    if len(data) > lim.max_bytes:
+        return "too_large", f"more than LoadLimits.max_bytes ({lim.max_bytes}) bytes", None
+    if hashlib.sha256(data).hexdigest() != image_id:
+        return "changed", "the file bytes no longer match the index (SHA-256)", None
+    try:
+        return "ok", "", load_image(data, lim)
+    except UnsupportedFormatError as exc:
+        return "unsupported_format", str(exc), None
+    except ImageTooLargeError as exc:
+        return "too_large", str(exc), None
+    except AIImageKitError as exc:
+        return "decode_failed", str(exc), None
+
+
 def _check_one(
     image_id: str,
     relpath: str,
@@ -110,33 +143,17 @@ def _check_one(
     root: str,
     lim: LoadLimits,
     quality: QualityThresholds | None,
+    on_decoded: DecodedHook | None = None,
 ) -> tuple[QAImage, int | None]:
     """Decode one image; returns the QAImage (without cluster/group) and its hash value."""
     base = QAImage(image_id=image_id, relpath=relpath, n_files=n_files, status="ok")
-
-    def bad(status: str, detail: str) -> tuple[QAImage, int | None]:
+    status, detail, loaded = read_and_decode(root, relpath, image_id, lim)
+    if loaded is None:
         return QAImage(image_id, relpath, n_files, status, _clip(detail)), None
-
-    path = _resolve(root, relpath)
-    if path is None:
-        return bad("outside_root", "the path leaves the root")
-    try:
-        with open(path, "rb") as fh:
-            data = fh.read(lim.max_bytes + 1)
-    except OSError as exc:
-        return bad("unreadable", exc.strerror or type(exc).__name__)
-    if len(data) > lim.max_bytes:
-        return bad("too_large", f"more than LoadLimits.max_bytes ({lim.max_bytes}) bytes")
-    if hashlib.sha256(data).hexdigest() != image_id:
-        return bad("changed", "the file bytes no longer match the index (SHA-256)")
-    try:
-        loaded = load_image(data, lim)
-    except UnsupportedFormatError as exc:
-        return bad("unsupported_format", str(exc))
-    except ImageTooLargeError as exc:
-        return bad("too_large", str(exc))
-    except AIImageKitError as exc:
-        return bad("decode_failed", str(exc))
+    if on_decoded is not None:
+        view = loaded.bgr.view()
+        view.flags.writeable = False
+        on_decoded(image_id, view)
     ph = perceptual_hash(loaded.bgr)
     width, height = loaded.size
     fields: dict[str, Any] = {
@@ -280,6 +297,7 @@ def check_dataset(
     quality_thresholds: QualityThresholds | None = None,
     limits: QALimits | None = None,
     load_limits: LoadLimits | None = None,
+    on_decoded: DecodedHook | None = None,
 ) -> DatasetQA:
     """Check the images of ``index`` (files under ``root``, the folder it was built from).
 
@@ -287,6 +305,10 @@ def check_dataset(
     many bits are near-duplicates (0-24, default 8). ``quality=False`` skips
     ``assess_quality`` (blur, exposure, glare, noise) and makes the check several times
     faster. ``load_limits``: pass the same ``LoadLimits`` as to ``index_dataset``.
+    ``on_decoded``: an optional ``hook(image_id, bgr)`` called once for every image that
+    decodes (status ``ok``), with the upright uint8 BGR pixels as a read-only array, so
+    more can be computed from the same decode pass (for example a ``FeatureCollector``
+    for ``build_records``). An exception it raises propagates.
 
     Bad arguments and a missing root raise ``InvalidParameterError``; everything wrong with
     one image is reported in its status.
@@ -323,7 +345,9 @@ def check_dataset(
                 image_id, files[0].relpath, len(files), "not_checked", "QALimits.max_images"
             )
             continue
-        qa_image, value = _check_one(image_id, files[0].relpath, len(files), root_real, llim, qthr)
+        qa_image, value = _check_one(
+            image_id, files[0].relpath, len(files), root_real, llim, qthr, on_decoded
+        )
         images[image_id] = qa_image
         if value is not None:
             hashes[image_id] = value

@@ -605,3 +605,27 @@ def test_command_line_tool(tmp_path: Path) -> None:
     assert run.returncode == 0, run.stderr
     assert "Dataset QA" in run.stdout
     assert DatasetQA.from_jsonl(out).leaks_total == 0
+
+
+def test_decoded_hook(tmp_path: Path) -> None:
+    # Last in the file: new() draws scene seeds from a shared counter.
+    root = tmp_path / "data"
+    _mixed(root)
+    index = index_dataset(root)
+    seen: list[tuple[str, tuple[int, ...], bool]] = []
+
+    def hook(image_id: str, bgr: np.ndarray) -> None:
+        seen.append((image_id, bgr.shape, bool(bgr.flags.writeable)))
+
+    qa = check_dataset(index, root, quality=False, on_decoded=hook)
+    assert sorted(i for i, _, _ in seen) == sorted(i.image_id for i in qa.usable_images)
+    assert all(not writeable for _, _, writeable in seen)
+    by_id = {i.image_id: i for i in qa.images}
+    assert all(shape == (by_id[i].height, by_id[i].width, 3) for i, shape, _ in seen)
+    assert qa == check_dataset(index, root, quality=False)  # the hook changes nothing
+
+    def boom(image_id: str, bgr: np.ndarray) -> None:
+        raise RuntimeError("from the hook")
+
+    with pytest.raises(RuntimeError, match="from the hook"):
+        check_dataset(index, root, quality=False, on_decoded=boom)
