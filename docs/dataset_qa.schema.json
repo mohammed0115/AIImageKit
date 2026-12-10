@@ -1,0 +1,688 @@
+{
+  "$id": "aiimagekit.dataset_qa/1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "balance": {
+      "type": "object"
+    },
+    "caveats": {
+      "items": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "classes": {
+      "items": {
+        "properties": {
+          "by_split": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "formats": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "quality": {
+            "properties": {
+              "blur": {
+                "properties": {
+                  "failed": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "measured": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "statuses": {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "measured",
+                  "failed",
+                  "median"
+                ],
+                "type": "object"
+              },
+              "exposure": {
+                "properties": {
+                  "failed": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "measured": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "statuses": {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "measured",
+                  "failed",
+                  "median"
+                ],
+                "type": "object"
+              },
+              "glare": {
+                "properties": {
+                  "failed": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "measured": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "statuses": {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "measured",
+                  "failed",
+                  "median"
+                ],
+                "type": "object"
+              },
+              "noise": {
+                "properties": {
+                  "failed": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "measured": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "statuses": {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "measured",
+                  "failed",
+                  "median"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "size": {
+            "properties": {
+              "aspect": {
+                "properties": {
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "min",
+                  "median",
+                  "max"
+                ],
+                "type": "object"
+              },
+              "height": {
+                "properties": {
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "min",
+                  "median",
+                  "max"
+                ],
+                "type": "object"
+              },
+              "megapixels": {
+                "properties": {
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "min",
+                  "median",
+                  "max"
+                ],
+                "type": "object"
+              },
+              "width": {
+                "properties": {
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "min": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "min",
+                  "median",
+                  "max"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "label",
+          "counts",
+          "by_split",
+          "size",
+          "formats",
+          "modes",
+          "quality"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "counts": {
+      "type": "object"
+    },
+    "hamming_threshold": {
+      "maximum": 64,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "images": {
+      "items": {
+        "properties": {
+          "blur_score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "blur_verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "not_measured",
+              null
+            ]
+          },
+          "cluster_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "exposure_mean_luma": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exposure_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exposure_verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "not_measured",
+              null
+            ]
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "glare_fraction": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "glare_verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "not_measured",
+              null
+            ]
+          },
+          "group_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "height": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "image_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "low_detail": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "n_files": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "noise_sigma": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "noise_verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "not_measured",
+              null
+            ]
+          },
+          "phash": {
+            "pattern": "^[0-9a-f]{16}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relpath": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "decode_failed",
+              "too_large",
+              "unsupported_format",
+              "unreadable",
+              "changed",
+              "outside_root",
+              "not_checked"
+            ]
+          },
+          "width": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "image_id",
+          "relpath",
+          "n_files",
+          "status",
+          "detail",
+          "format",
+          "mode",
+          "width",
+          "height",
+          "phash",
+          "low_detail",
+          "cluster_id",
+          "group_id",
+          "blur_score",
+          "blur_verdict",
+          "exposure_mean_luma",
+          "exposure_status",
+          "exposure_verdict",
+          "glare_fraction",
+          "glare_verdict",
+          "noise_sigma",
+          "noise_verdict"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "index_files": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "index_fingerprint": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "index_not_usable": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "index_truncated": {
+      "type": "boolean"
+    },
+    "label_conflicts": {
+      "items": {
+        "properties": {
+          "by_label": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "cluster_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "enum": [
+                "declared",
+                "exact",
+                "near"
+              ]
+            },
+            "type": "array"
+          },
+          "n_files": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "n_images": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cluster_id",
+          "links",
+          "n_files",
+          "n_images",
+          "by_label",
+          "examples"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "label_conflicts_total": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "labelled": {
+      "type": "boolean"
+    },
+    "leaks": {
+      "items": {
+        "properties": {
+          "by_split": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "group_id": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "enum": [
+                "declared",
+                "exact",
+                "near"
+              ]
+            },
+            "type": "array"
+          },
+          "n_files": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "n_images": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "group_id",
+          "links",
+          "n_files",
+          "n_images",
+          "by_split",
+          "examples"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "leaks_total": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "library_version": {
+      "type": "string"
+    },
+    "limits_reached": {
+      "items": {
+        "enum": [
+          "max_images",
+          "max_listed",
+          "max_pair_checks"
+        ]
+      },
+      "type": "array"
+    },
+    "method": {
+      "type": "string"
+    },
+    "near_duplicates_complete": {
+      "type": "boolean"
+    },
+    "next_steps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "pair_checks": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "schema": {
+      "const": "aiimagekit.dataset_qa"
+    },
+    "schema_version": {
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "type": "string"
+    },
+    "settings": {
+      "type": "object"
+    },
+    "split": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "index_fingerprint",
+    "index_files",
+    "index_not_usable",
+    "index_truncated",
+    "labelled",
+    "split",
+    "hamming_threshold",
+    "near_duplicates_complete",
+    "pair_checks",
+    "method",
+    "leaks_total",
+    "label_conflicts_total",
+    "limits_reached",
+    "images",
+    "classes",
+    "leaks",
+    "label_conflicts"
+  ],
+  "type": "object"
+}
