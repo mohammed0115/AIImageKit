@@ -416,8 +416,9 @@ class DatasetIndex:
             )
         if self.records:
             steps.append(
-                "Exact duplicates are found here; near-duplicates, leakage between splits and "
-                "class balance need a dataset quality check, which this version does not do."
+                "Exact duplicates are found here; to decode every image and find "
+                "near-duplicates, leakage between splits and class balance, run "
+                "check_dataset(index, root)."
             )
         return tuple(steps)
 

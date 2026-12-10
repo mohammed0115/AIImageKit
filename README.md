@@ -67,7 +67,7 @@ Decide from finding codes and per-check verdicts, not from the top verdict alone
 | `aiimagekit.geometry` | ArUco detection, plane pose from a marker layout, homographies, pixels per unit, quad detection, rectification |
 | `aiimagekit.color` | sRGB/Lab, CIEDE2000, region colour, white-reference check, chart-free illuminant estimation and white balance, optional chart correction |
 | `aiimagekit.enhance` | for display, never measured on: `denoise` (non-local means, bilateral, Gaussian), `correct_exposure` (auto gamma, CLAHE on L*, hue-preserving stretch), `enhance` pipeline (white balance -> denoise -> exposure); deterministic, before/after measurements |
-| `aiimagekit.dataset` | `index_dataset`: index a folder of images (SHA-256 ids, labels and splits from folders or a CSV/JSONL manifest, header facts, problems with stable codes); JSONL/CSV export; not imported by `import aiimagekit` |
+| `aiimagekit.dataset` | `index_dataset`: index a folder of images (SHA-256 ids, labels and splits from folders or a CSV/JSONL manifest, header facts, problems with stable codes); JSONL/CSV export. `check_dataset`: decode every image, perceptual-hash near-duplicates, `group_id` per image, leakage between splits, label conflicts, per-label balance, size and quality numbers; not imported by `import aiimagekit` |
 | `aiimagekit.context` | `VisualContext`, `FINDING_CODES`, `JSON_SCHEMA`, `validate_context` |
 | `aiimagekit.evaluate` | run over a folder of your own photos with human expectations (local only) |
 | `aiimagekit.core` | error classes and `ERROR_CODES`, `LoadLimits`, `Verdict`, `Measurement` |
@@ -81,6 +81,7 @@ Per-capability status and test evidence: [docs/CAPABILITY_MATRIX.md](docs/CAPABI
 - [Known limitations](docs/limitations.md): read before relying on any threshold
 - [VisualContext JSON Schema](docs/visual_context.schema.json)
 - [Dataset index JSON Schema](docs/dataset_index.schema.json)
+- [Dataset QA JSON Schema](docs/dataset_qa.schema.json)
 - [Changelog](CHANGELOG.md)
 
 ## Project status

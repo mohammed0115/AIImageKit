@@ -604,7 +604,7 @@ def test_caveats(tmp_path: Path) -> None:
     text = idx.summary()
     assert "Layout: split_class_folders" in text
     assert "Next steps:" in text
-    assert "this version does not do" in text
+    assert "check_dataset(index, root)" in text
 
 
 def test_single_label_and_empty(tmp_path: Path) -> None:

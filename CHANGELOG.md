@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+Added (dataset check, plan phase I2, D-054..D-058)
+- `aiimagekit.dataset.check_dataset(index, root, hamming_threshold=, quality=,
+  quality_thresholds=, limits=, load_limits=)`: decodes every distinct usable image of a
+  `DatasetIndex` once (SHA-256 re-checked, `load_image` limits), statuses such as
+  `decode_failed`/`changed` instead of exceptions; 64-bit DCT perceptual hash
+  (`perceptual_hash`, `hamming`); near-duplicate clusters by multi-index Hamming search with
+  a comparison cap; `cluster_id` / `group_id` per image (stable: smallest member id; manifest
+  groups join `group_id`); leaks between splits and label conflicts with link kinds, counts
+  and examples; per-label counts, sizes, aspects, formats, modes and quality numbers;
+  `QALimits`.
+- `DatasetQA`: `summary`, `caveats`, `next_steps`, `balance`, `clusters`, `groups`,
+  `group_ids(index)`, `to_dict`/`to_json`/`to_jsonl`/`from_jsonl`; schema
+  `aiimagekit.dataset_qa` 1.0.0 (`docs/dataset_qa.schema.json`, `validate_qa`);
+  `index_fingerprint(index)`.
+- `tools/check_dataset.py`: command-line wrapper (source checkout).
+- The index's last next step now points to `check_dataset`.
+
 Added (dataset index, plan phase I1, D-049..D-053)
 - `aiimagekit.dataset.index_dataset(root, labels=, manifest=, splits=, follow_symlinks=,
   extensions=, read_headers=, limits=, load_limits=)`: walks a folder of images into a

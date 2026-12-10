@@ -19,6 +19,7 @@ Contents
    - [4.6 Evaluate a folder of your own photos](#46-evaluate-a-folder-of-your-own-photos)
    - [4.7 Enhancing images](#47-enhancing-images)
    - [4.8 Index a folder of images (dataset)](#48-index-a-folder-of-images-dataset)
+   - [4.9 Check a dataset: decoding, near-duplicates, leakage, balance](#49-check-a-dataset-decoding-near-duplicates-leakage-balance)
 5. [Deciding accept or retake](#5-deciding-accept-or-retake)
 6. [Errors](#6-errors)
 7. [Accuracy and limits in plain words](#7-accuracy-and-limits-in-plain-words)
@@ -1101,9 +1102,142 @@ stores no absolute paths and no times, so the same folder gives the same bytes.
 [`docs/dataset_index.schema.json`](dataset_index.schema.json) (`validate_index` checks it).
 From a source checkout: `python tools/index_dataset.py shapes --out index.jsonl`.
 
-What it does not do yet: near-duplicates, leakage between splits, class balance and image
-quality per class need a dataset quality check, which this version does not provide. Exact
-duplicates (same bytes) are already listed by `index.duplicates()`.
+The index reads headers only and finds identical files only. Decoding every image,
+near-duplicates, leakage between splits and class balance are the job of `check_dataset`
+(section 4.9). Exact duplicates (same bytes) are already listed by `index.duplicates()`.
+
+### 4.9 Check a dataset: decoding, near-duplicates, leakage, balance
+
+`check_dataset(index, root)` works on a `DatasetIndex` (the folder is not walked again).
+Every distinct image (one `image_id`, however many files carry it) is read once, checked
+against its SHA-256, decoded by `load_image` under `LoadLimits`, given a 64-bit perceptual
+hash and, by default, measured by the quality checks of section 4.2. Then it finds:
+
+- **files that do not decode** although their header is sound (status `decode_failed`;
+  also `too_large`, `unsupported_format`, `unreadable`, `changed` when the bytes no longer
+  match the index, `outside_root`); never an exception;
+- **near-duplicates**: images whose hashes differ in at most `hamming_threshold` of 64 bits
+  (default 8): resized, re-compressed, slightly brightened copies, or very similar shots;
+- **groups**: every decoded image gets a `group_id`; identical files and near-duplicates
+  share one (as do images sharing a manifest `group`). It is the smallest `image_id` of the
+  group, so it stays the same when you run the check again or add unrelated images;
+- **leakage**: groups with files in more than one split, with the kind of link (`exact`,
+  `near`, `declared`), counts per split and example paths;
+- **label conflicts**: identical or near-identical images with different labels;
+- **per-label numbers**: decoded files, distinct images after merging duplicates, files per
+  split, width/height/aspect/megapixels (min, median, max), formats and modes, and per
+  quality check how many files were measured and failed (under the thresholds used) and
+  the median of its number.
+
+```python
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from aiimagekit.dataset import DatasetQA, check_dataset, index_dataset
+
+# A small dataset: split folders, one folder per label, smooth random scenes.
+rng = np.random.default_rng(0)
+
+
+def scene() -> np.ndarray:
+    coarse = rng.integers(20, 236, (6, 8, 3), dtype=np.uint8)
+    return np.asarray(Image.fromarray(coarse).resize((128, 96), Image.BICUBIC))
+
+
+for split, n in [("train", 6), ("val", 3)]:
+    for label in ["round", "square"]:
+        folder = Path("shapes") / split / label
+        folder.mkdir(parents=True, exist_ok=True)
+        for i in range(n):
+            Image.fromarray(scene()).save(folder / f"{i}.png")
+# Problems a real dataset often has:
+original = Image.open("shapes/train/round/0.png")
+original.resize((64, 48)).save("shapes/val/round/smaller_copy.jpg", quality=85)  # near copy
+Path("shapes/val/square/same_bytes.png").write_bytes(
+    Path("shapes/train/round/1.png").read_bytes()  # identical file, other split and label
+)
+cut = Path("shapes/train/square/0.png").read_bytes()
+Path("shapes/train/square/cut.png").write_bytes(cut[: len(cut) // 2])  # pixels cut off
+
+index = index_dataset("shapes")
+qa = check_dataset(index, "shapes")  # decodes each distinct image once
+print(qa.counts_by_status())
+# {'decode_failed': 1, 'ok': 19}
+print([(g.links, g.by_split) for g in qa.leaks])
+# [(('exact',), {'train': 1, 'val': 1}), (('near',), {'train': 1, 'val': 1})]
+print([(c.links, c.by_label) for c in qa.label_conflicts])
+# [(('exact',), {'round': 1, 'square': 1})]
+print(qa.balance()["by_label"], qa.balance()["imbalance_ratio"])
+# {'round': 10, 'square': 10} 1.0
+print(qa.summary())
+
+groups = qa.group_ids(index)  # relpath -> group_id (None for unusable files)
+print(groups["train/round/0.png"] == groups["val/round/smaller_copy.jpg"])  # True
+
+qa.to_jsonl("shapes_qa.jsonl")  # header, image, class, leak and label_conflict lines
+assert DatasetQA.from_jsonl("shapes_qa.jsonl") == qa
+```
+
+The summary lists what was found and what to do (shortened):
+
+```text
+Dataset QA (aiimagekit.dataset_qa 1.0.0)
+Index: 21 file(s), 0 not usable in the index; 20 distinct image(s) checked, 19 decoded.
+Not decoded: decode_failed 1
+Duplicates: 1 image(s) in more than one file; 1 near-duplicate cluster(s) (Hamming <= 8 of 64 bits, multi_index_9_blocks, 18 comparisons); 18 group(s), 1 with more than one image.
+Leakage between splits: 2 group(s)
+Label conflicts: 1 cluster(s)
+Labels (decoded): round 10, square 10; largest / smallest 1.00
+  'round': 10 decoded, 9 distinct; median 0.012288 MP, aspect 1.3333-1.3333; blur fail 100%, ...
+...
+Next steps:
+  - Re-export or remove the images whose status is not 'ok' (decode_failed, changed, ...), then index again.
+  - Use group_id as the group column when splitting or cross-validating, so identical and near-identical images never straddle folds.
+  - Move each group listed under leaks into a single split (or re-split by group_id) and measure again: scores from the current split are optimistic.
+  ...
+```
+
+(The blur check fails on these scenes because they are smooth by construction; on your own
+photos the quality numbers are what section 4.2 describes.)
+
+**Splitting without leakage.** Pass the group column to any group-aware splitter, so all
+files of one group land in the same fold, for example with scikit-learn (not a dependency
+of this library):
+
+```python
+from sklearn.model_selection import GroupKFold
+
+usable = [r for r in index.records if groups[r.relpath] is not None]
+folds = GroupKFold(n_splits=5).split(usable, groups=[groups[r.relpath] for r in usable])
+```
+
+**Threshold and speed.** Measured on generated scenes: resizing to half or double size,
+JPEG quality 60 and +15 brightness move the hash by at most 2 bits, a combination of the
+three by at most 2, a 2 % crop by up to 6; different scenes were 10 bits apart at the
+closest over 44 850 pairs (median 32), a mirror image about 30. Raise the threshold to find
+heavier edits (more false matches), lower it to be stricter; 0 joins identical hashes only.
+Near-uniform images (`low_detail`) are never joined by the hash. Clusters are linked in a
+chain (A close to B and B close to C join A and C), so a cluster is a candidate to look at,
+not proof. On a 4-core laptop CPU: about 7 ms per 640 x 480 JPEG without quality checks
+(`quality=False`) and 120 ms with them; the near-duplicate search compared 200 000 random
+hashes in about 26 s (1.3 x 10^9 comparisons). Similar images share hash blocks and cost
+more; `QALimits.max_pair_checks` (2 x 10^9) stops the search and says so.
+
+**Limits.** `QALimits` caps distinct images decoded (200 000; the rest are `not_checked`),
+hash comparisons, example paths per finding (5) and findings listed (10 000; the totals
+`leaks_total` / `label_conflicts_total` stay exact). A cap reached is in `limits_reached`,
+the caveats and the summary (INCOMPLETE).
+
+**Files.** `to_jsonl` writes one header line (schema, settings, counts, balance, caveats,
+next steps, `index_fingerprint`), then one line per image (`"type": "image"`, keyed by
+`image_id`), per label (`class`), per leak and per label conflict. No absolute paths, times
+or user names: the same index and files give the same bytes. `index_fingerprint(index)`
+tells whether a QA file belongs to an index. JSON Schema:
+[`docs/dataset_qa.schema.json`](dataset_qa.schema.json) (`validate_qa` checks it). From a
+source checkout: `python tools/check_dataset.py shapes --out qa.jsonl` (exit code 1 when an
+image cannot be used, a limit was reached or images leak between splits).
 
 ## 5. Deciding accept or retake
 
@@ -1306,6 +1440,9 @@ The full list is in `docs/limitations.md`; the essentials:
 - **Dataset index** reads headers only (a file whose pixel data is cut off can still be
   `ok`), finds exact duplicates only (a re-saved or resized copy has another `image_id`),
   and takes labels from the first folder level only (limitations L19).
+- **Dataset check** finds near-duplicates by a 64-bit perceptual hash: mirrored, rotated
+  or heavily cropped copies are not found, and very similar but different shots can be
+  joined; clusters are candidates to look at (limitations L20).
 - **Performance.** On a 4-core laptop CPU, 12 MP: about 0.5 s for the quality checks on an
   array, 1.6 s from JPEG bytes, and 8-11 s with chart-free white balance (limitations L12;
   measure on your hardware with `python tools/benchmark_analyze.py`); markers and charts add

@@ -1,4 +1,4 @@
-# Known limitations (MVP-A, W1 hardening, W2 chart-free colour, enhancement, dataset index)
+# Known limitations (MVP-A, W1 hardening, W2 chart-free colour, enhancement, dataset index and check)
 
 L0. **No real-photo evidence.** Every number in this repository comes from synthetic images.
 Default thresholds are provisional until they are calibrated on real photos with human expectations.
@@ -193,7 +193,7 @@ Denoising, exposure correction and white balance change exactly what the library
 L19. **Dataset index** (`aiimagekit.dataset`, D-049..D-053).
 - Headers only: `ok` means an allowed format whose header parses within the load limits.
   A file whose pixel data is truncated or corrupt after a sound header is still `ok`;
-  frame counts are not read. Decoding every file belongs to a later dataset quality check.
+  frame counts are not read. `check_dataset` decodes every file (L20).
 - Exact duplicates only: `image_id` is the SHA-256 of the file bytes, so a re-saved,
   re-compressed, resized or cropped copy has another id, and the same pixels with different
   metadata (EXIF, ICC) have different ids too.
@@ -202,7 +202,8 @@ L19. **Dataset index** (`aiimagekit.dataset`, D-049..D-053).
   top-level folder holding images is a split name. Multi-label data needs a manifest with
   one label per row (one row per file).
 - The caveat thresholds (fewer than 10 images per label, a 10x imbalance) are hints, not
-  checks, and no class-balance or leakage analysis is done beyond identical files.
+  checks; the index looks at identical files only (near-duplicates, leakage and balance:
+  `check_dataset`, L20).
 - Manifest paths should be relative. On Windows, an absolute manifest path written with a
   short (8.3) folder name can be reported as outside the root. Upper/lower case in manifest
   paths is not checked against the file system: on case-insensitive systems `A.PNG` and
@@ -212,3 +213,33 @@ L19. **Dataset index** (`aiimagekit.dataset`, D-049..D-053).
   `@` can be read as a formula by spreadsheet programs. Open the CSV as text, or use JSONL.
 - Hashing reads every byte of every image once, so the walk is bound by disk speed; no
   timing has been measured yet.
+
+L20. **Dataset check** (`check_dataset`, D-054..D-058).
+- Near-duplicates come from a 64-bit DCT perceptual hash of the grey image. It tolerates
+  resizing, re-compression and global brightness/contrast changes; it does **not** find
+  mirrored, rotated (beyond EXIF orientation, which is applied), heavily cropped or
+  re-framed copies, nor colour-only changes on the same structure (it would join a recolored
+  copy, which is usually wanted). Very similar but different shots (burst photos, a fixed
+  camera) can be joined; that is often what you want for splitting, but it is not proof of
+  a copy.
+- The default threshold (8 of 64 bits) was chosen on generated scenes only (edits moved the
+  hash by at most 6 bits, different scenes were at least 10 apart over 44 850 pairs); it is
+  not calibrated on real photos (L0). Clusters are connected components (single linkage):
+  a chain of close images joins its two ends even when they are far apart.
+- Near-uniform images (thumbnail standard deviation below 2 grey levels) cannot be hashed
+  meaningfully; they are joined to other images only by identical bytes.
+- Only the first file of each `image_id` is read; the other files with that id are trusted
+  to be identical because the index hashed them. A file changed after indexing is
+  `changed` (its bytes no longer match), others are not re-hashed.
+- Decoding is sequential, in one process, with no deadline; quality checks cost about
+  120 ms per 640 x 480 image on a 4-core laptop CPU (measured once, on generated images),
+  about 7 ms without them (`quality=False`). The near-duplicate search compared 200 000
+  random hashes in about 26 s; real hashes that share blocks cost more, up to
+  `QALimits.max_pair_checks`.
+- The per-label caveats (size ratio >= 2, a quality check whose failure share differs by
+  >= 25 points between labels, a different main format) are hints for a person. Quality
+  verdicts use the per-image thresholds of `QualityThresholds`, which are provisional (L0).
+- Leak and label-conflict lists stop at `QALimits.max_listed` (the totals stay exact); the
+  link counts in the caveat are over the listed leaks.
+- Labels are compared as text (NFC): labels that differ only in case or spaces are separate
+  labels here (the index caveat `dataset.similar_labels` names them).
