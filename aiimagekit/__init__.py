@@ -12,7 +12,9 @@ Errors derive from ``AIImageKitError``; ``ERROR_CODES`` maps each stable code to
 
 Subpackages: ``core`` (errors, limits, types), ``io`` (safe loading), ``quality``,
 ``geometry``, ``color``, ``context`` (result schema), ``enhance`` (denoise, exposure
-correction; for display, never measured on: ``from aiimagekit.enhance import enhance``).
+correction; for display, never measured on: ``from aiimagekit.enhance import enhance``),
+``dataset`` (index a folder of images; not imported here:
+``from aiimagekit.dataset import index_dataset``).
 """
 
 from ._version import __version__

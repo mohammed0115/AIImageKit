@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+Added (dataset index, plan phase I1, D-049..D-053)
+- `aiimagekit.dataset.index_dataset(root, labels=, manifest=, splits=, follow_symlinks=,
+  extensions=, read_headers=, limits=, load_limits=)`: walks a folder of images into a
+  `DatasetIndex`, one `ImageRecord` per file with a SHA-256 `image_id`, relpath, bytes,
+  format, header width/height/mode/channels, label, split, group and status. Labels and
+  splits from class folders, split folders (`train`/`val`/`test` and aliases) or a CSV/JSONL
+  manifest; `auto` reports the layout and why (`layout_reasons`).
+- Safe walk: symbolic links skipped (or refused outside the root), hidden entries skipped,
+  `IndexLimits` caps with `truncated`; the loader's sniffing, allow-list and pixel limits
+  decide each file's status; problems are listed with stable codes and never raised.
+- `DatasetIndex`: counts, `duplicates()`, `caveats()`, `next_steps()`, `summary()`,
+  `to_dict`/`to_json`, `to_records`, `to_jsonl`/`from_jsonl`, `to_csv`. Schema
+  `aiimagekit.dataset_index` 1.0.0 (`docs/dataset_index.schema.json`, `validate_index`).
+- `tools/index_dataset.py`: command-line wrapper (source checkout).
+- `import aiimagekit` does not import the new subpackage.
+
 Added (batch 2: blur in a region, D-044)
 - `assess_blur(region=)`, `assess_quality(blur_region=)`, `AnalysisConfig.blur_region` and
   `AnalysisConfig.blur_on_markers`: measure blur only where there is sharp content by design

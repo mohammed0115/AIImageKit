@@ -18,6 +18,7 @@ Contents
    - [4.5 The VisualContext and its JSON schema](#45-the-visualcontext-and-its-json-schema)
    - [4.6 Evaluate a folder of your own photos](#46-evaluate-a-folder-of-your-own-photos)
    - [4.7 Enhancing images](#47-enhancing-images)
+   - [4.8 Index a folder of images (dataset)](#48-index-a-folder-of-images-dataset)
 5. [Deciding accept or retake](#5-deciding-accept-or-retake)
 6. [Errors](#6-errors)
 7. [Accuracy and limits in plain words](#7-accuracy-and-limits-in-plain-words)
@@ -975,6 +976,135 @@ ctx = aik.analyze("noisy.png")  # judge the capture on the original
 print(ctx.to_dict()["quality"]["noise"]["verdict"])  # fail: the capture is noisy
 ```
 
+### 4.8 Index a folder of images (dataset)
+
+`aiimagekit.dataset` looks at a whole folder instead of one image. `index_dataset` walks it,
+reads labels and splits from the folder layout or from a manifest, and gives every file one
+record: an `image_id` (SHA-256 of the file bytes), its path relative to the folder, size,
+format, header width/height/mode, label, split and a status. It is the first step before
+checking or training on a dataset. It is not imported by `import aiimagekit`:
+
+```python
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from aiimagekit.dataset import DatasetIndex, index_dataset
+
+# A small dataset: split folders with one folder per label (any images work).
+rng = np.random.default_rng(0)
+for split, n in [("train", 4), ("val", 2)]:
+    for label in ["round", "square"]:
+        folder = Path("shapes") / split / label
+        folder.mkdir(parents=True, exist_ok=True)
+        for i in range(n):
+            pixels = rng.integers(0, 256, (48, 64, 3), dtype=np.uint8)
+            Image.fromarray(pixels).save(folder / f"{i}.png")
+Path("shapes/train/round/broken.png").write_bytes(b"not an image")
+
+index = index_dataset("shapes")
+print(index.layout)  # split_class_folders
+print(index.counts_by_label(), index.counts_by_split())
+# {'round': 6, 'square': 6} {'train': 8, 'val': 4}
+print([(p.code, p.relpath) for p in index.problems])
+# [('file.unrecognised', 'train/round/broken.png')]
+print(index.summary())
+
+record = index.records[0]
+print(record.relpath, record.image_id[:12], record.width, record.height, record.status)
+
+index.to_jsonl("shapes_index.jsonl")  # lossless: header, records, problems
+index.to_csv("shapes_index.csv")  # records only, for spreadsheets and data frames
+assert DatasetIndex.from_jsonl("shapes_index.jsonl") == index
+```
+
+The summary says what was found, why that layout was chosen, and what to look at:
+
+```text
+Dataset index (aiimagekit.dataset_index 1.0.0)
+Layout: split_class_folders
+  why: every top-level folder holding images is a split name ('train', 'val'): splits from folders
+  why: 2 folder name(s) below the split folders hold images: labels from folder names
+Files: 13 image file(s) indexed, 12 usable, 1 not usable.
+Labels (2): round 6, square 6
+Splits: train 8, val 4
+...
+Caveats:
+  - 1 file(s) cannot be used (unrecognised 1).
+  - Labels with fewer than 10 usable images: round (6), square (6).
+Next steps:
+  - Fix or remove the files listed under problems with status not 'ok'.
+  ...
+```
+
+**Layouts.** With `labels="auto"` and `splits="auto"` (the defaults):
+
+| Folder shape | `layout` | Labels | Splits |
+|---|---|---|---|
+| `root/<label>/...` | `class_folders` | first folder name | none |
+| `root/<split>/<label>/...` | `split_class_folders` | folder below the split | the split folder |
+| `root/<split>/...` (images directly in the split folders) | `split_folders` | none | the split folder |
+| images directly in `root` | `flat` | none | none |
+| `manifest=` given | `manifest` | `label` column | `split` column |
+
+Split folders are `train`, `val`, `test` and the aliases `training`, `valid`, `validation`,
+`dev` (-> `val`) and `testing` (any case); they are used only when **every** top-level
+folder that holds images is a split name (otherwise all of them are read as labels, and
+`layout_reasons` says so). Force a reading with `labels="folders" | "none"` and
+`splits="folders" | "none"`. Nested folders below a label folder keep that label.
+
+**Manifest.** A `.csv` (header row) or `.jsonl` file with a `path` column relative to the
+root (forward or back slashes) and optional `label`, `split` and `group` columns:
+
+```python
+Path("labels.csv").write_text(
+    "path,label,split\n"
+    "train/round/0.png,round,train\n"
+    "val/square/1.png,square,validation\n"
+    "missing.png,round,train\n"
+    "../elsewhere.png,round,train\n",
+    encoding="utf-8",
+)
+by_manifest = index_dataset("shapes", manifest="labels.csv")
+print(by_manifest.layout, [r.relpath for r in by_manifest.records])
+# manifest ['train/round/0.png', 'val/square/1.png']
+print(sorted({p.code for p in by_manifest.problems}))
+# ['manifest.missing_file', 'manifest.outside_root', 'manifest.unlisted_file']
+```
+
+Rows pointing to missing files, outside the root or through a symbolic link are reported,
+not indexed; images under the root that the manifest does not list are reported as
+`manifest.unlisted_file` (info).
+
+**Status and problems.** A record's `status` is `ok` (an allowed format whose header was
+read within the load limits), `empty`, `unreadable`, `unrecognised` (not an image),
+`unsupported_format` (GIF, HEIF, AVIF or anything outside `LoadLimits.allowed_formats`),
+`too_large` (bytes, width, height or pixel count; the decompression-bomb guard of
+`load_image`) or `bad_header`. Every problem has a stable code (`PROBLEM_CODES`), a severity
+and the relative path; a PNG named `.jpg` is `ok` with a `file.extension_mismatch` warning.
+Nothing about one file stops the walk; only bad arguments, a missing root or an unusable
+manifest raise `InvalidParameterError`.
+
+**Safety and limits.** Symbolic links are not followed by default (`walk.symlink_skipped`);
+with `follow_symlinks=True`, links that leave the root are refused. Hidden entries (names
+starting with `.`) and `__MACOSX` folders are skipped. `IndexLimits` caps the files indexed
+(200 000), directory entries looked at (1 000 000), folder depth (32) and the manifest
+(256 MiB, 200 000 rows); reaching a cap stops the walk and sets `truncated` (the summary
+says INCOMPLETE). Pass `load_limits=LoadLimits(...)` to apply the same limits as your
+`load_image` calls. Pixel data is never decoded here: `ok` means the header is sound.
+
+**Files.** `to_jsonl` writes one header line (`"type": "header"`: schema id and version,
+layout, reasons, settings, counts, caveats), one line per record and one per problem; it
+stores no absolute paths and no times, so the same folder gives the same bytes.
+`to_dict()` / `to_json()` give the same content as one document, described by
+[`docs/dataset_index.schema.json`](dataset_index.schema.json) (`validate_index` checks it).
+From a source checkout: `python tools/index_dataset.py shapes --out index.jsonl`.
+
+What it does not do yet: near-duplicates, leakage between splits, class balance and image
+quality per class need a dataset quality check, which this version does not provide. Exact
+duplicates (same bytes) are already listed by `index.duplicates()`.
+
 ## 5. Deciding accept or retake
 
 Rules of thumb:
@@ -1173,6 +1303,9 @@ The full list is in `docs/limitations.md`; the essentials:
   original. Denoising can hide blur. Non-local means is slow: about 3.5 s per megapixel on
   a 4-core desktop CPU (bilateral about 0.5 s); downscale large images first when they are
   only for display.
+- **Dataset index** reads headers only (a file whose pixel data is cut off can still be
+  `ok`), finds exact duplicates only (a re-saved or resized copy has another `image_id`),
+  and takes labels from the first folder level only (limitations L19).
 - **Performance.** On a 4-core laptop CPU, 12 MP: about 0.5 s for the quality checks on an
   array, 1.6 s from JPEG bytes, and 8-11 s with chart-free white balance (limitations L12;
   measure on your hardware with `python tools/benchmark_analyze.py`); markers and charts add

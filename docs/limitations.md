@@ -1,4 +1,4 @@
-# Known limitations (MVP-A, W1 hardening, W2 chart-free colour, enhancement)
+# Known limitations (MVP-A, W1 hardening, W2 chart-free colour, enhancement, dataset index)
 
 L0. **No real-photo evidence.** Every number in this repository comes from synthetic images.
 Default thresholds are provisional until they are calibrated on real photos with human expectations.
@@ -189,3 +189,26 @@ Denoising, exposure correction and white balance change exactly what the library
   slow (about 3.5 s per megapixel on a 4-core CPU) and has no deadline (CORE-03);
 - determinism is byte-for-byte for the same OpenCV build (pinned, D-003); a different OpenCV
   build may round differently.
+
+L19. **Dataset index** (`aiimagekit.dataset`, D-049..D-053).
+- Headers only: `ok` means an allowed format whose header parses within the load limits.
+  A file whose pixel data is truncated or corrupt after a sound header is still `ok`;
+  frame counts are not read. Decoding every file belongs to a later dataset quality check.
+- Exact duplicates only: `image_id` is the SHA-256 of the file bytes, so a re-saved,
+  re-compressed, resized or cropped copy has another id, and the same pixels with different
+  metadata (EXIF, ICC) have different ids too.
+- Labels come from one folder level (the first below the root or the split folder); deeper
+  hierarchies are not turned into labels. Split folders are recognised only when every
+  top-level folder holding images is a split name. Multi-label data needs a manifest with
+  one label per row (one row per file).
+- The caveat thresholds (fewer than 10 images per label, a 10x imbalance) are hints, not
+  checks, and no class-balance or leakage analysis is done beyond identical files.
+- Manifest paths should be relative. On Windows, an absolute manifest path written with a
+  short (8.3) folder name can be reported as outside the root. Upper/lower case in manifest
+  paths is not checked against the file system: on case-insensitive systems `A.PNG` and
+  `a.png` name the same file.
+- Files that change while the walk runs are not detected (no re-check after reading).
+- `to_csv` writes file names and labels as they are: a value starting with `=`, `+`, `-` or
+  `@` can be read as a formula by spreadsheet programs. Open the CSV as text, or use JSONL.
+- Hashing reads every byte of every image once, so the walk is bound by disk speed; no
+  timing has been measured yet.
