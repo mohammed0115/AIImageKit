@@ -156,118 +156,109 @@ WORDING: dict[str, Wording] = {
     # ---- single-image findings (VisualContext) -----------------------------------------
     "quality.blur": _f(
         "image is blurred (re-blur score above limit)",
-        "The image is blurred ({message}): edges, fine detail and any size or colour "
-        "measured on them are unreliable.",
+        "Image quality: {message}. Edges, fine detail and any size or colour measured on them"
+        " are unreliable.",
         "Retake the photo with the camera steady and in focus; if only part of the image "
         "matters, measure blur there (AnalysisConfig.blur_region).",
     ),
     "quality.motion_blur": _f(
         "blur is strongly directional: camera or subject moved",
-        "The blur is directional ({message}): the camera or the subject moved during the exposure.",
+        "Image quality: {message}. The camera or the subject moved during the exposure.",
         "Hold the camera still (or use a shorter exposure) and retake the photo.",
     ),
     "quality.underexposed": _f(
         "image too dark or shadows crushed",
-        "The image is too dark ({message}): detail in the shadows is lost and colours there "
-        "are not reliable.",
+        "Image quality: {message}. Detail in the shadows is lost and colours there are not "
+        "reliable.",
         "Add light or raise the exposure and retake; brightening afterwards does not bring "
         "back clipped shadows.",
     ),
     "quality.overexposed": _f(
         "image too bright or highlights clipped",
-        "The image is too bright ({message}): clipped highlights hold no detail and no "
-        "measurable colour.",
+        "Image quality: {message}. Clipped highlights hold no detail and no measurable colour.",
         "Lower the exposure or soften the light and retake.",
     ),
     "quality.glare": _f(
         "specular highlights (glare) cover more than the allowed area",
-        "Glare covers too much of the image ({message}): the surface under it cannot be "
-        "seen or measured.",
+        "Image quality: {message}. The surface under the glare cannot be seen or measured.",
         "Change the angle of the camera or the light (or use diffuse light) and retake; if "
         "only part of the image matters, limit the check to it (AnalysisConfig.glare_region).",
     ),
     "quality.noise": _f(
         "noise level above limit",
-        "The image is noisy ({message}): fine texture and small colour differences are not "
-        "reliable.",
+        "Image quality: {message}. Fine texture and small colour differences are not reliable.",
         "Use more light (a lower ISO) and retake; noise is a warning, not a failure, on its own.",
     ),
     "geometry.no_markers": _f(
         "a marker layout was given but too few markers were found",
-        "Too few markers were found ({message}): the plane, its scale and any chart on it "
-        "were not measured.",
+        "Geometry: {message}. The plane, its scale and any chart on it were not measured.",
         "Retake with every marker fully visible, sharp and not covered by glare, or check "
         "that the marker layout and dictionary match the printed markers.",
     ),
     "geometry.pose_extrapolated": _f(
         "plane pose rests on few markers: far regions are extrapolated",
-        "The plane pose rests on few markers ({message}): positions far from them are "
-        "extrapolated and less accurate.",
+        "Geometry: {message}. Positions far from those markers are extrapolated and less accurate.",
         "Keep more markers in view (three or more) when positions far from them matter.",
     ),
     "geometry.pose_inconsistent": _f(
         "the plane pose disagrees with many detected marker corners (fewer than half are "
         "inliers, or the RMS error over all corners exceeds the inlier threshold): lens "
         "distortion or bad detections; plane measurements are unreliable",
-        "The plane pose does not fit the marker corners well ({message}): lens distortion "
-        "or a wrong detection; sizes and positions on the plane are unreliable.",
+        "Geometry: {message}. Lens distortion or a wrong detection: sizes and positions on "
+        "the plane are unreliable.",
         "Check that the board is flat and the markers are printed at the layout's size; "
         "retake from further away or with less wide-angle distortion.",
     ),
     "geometry.region_unmapped": _f(
         "a region was given in plane coordinates but no plane pose was found: it is not "
         "measured (its colour entry is null, glare / blur there are not measured)",
-        "Some regions were given in plane units but no plane pose was found ({message}): "
-        "they were not measured.",
+        "Geometry: {message}. Those regions have no measurement.",
         "Make the markers visible so the plane pose can be found, or give those regions in "
         "image pixels.",
     ),
     "geometry.no_quad": _f(
         "quadrilateral detection was requested but none was found",
-        "No dominant four-sided outline was found ({message}).",
+        "Geometry: {message}.",
         "Retake with the whole flat object in view against a contrasting background.",
     ),
     "color.not_calibrated": _f(
         "a chart was given but could not be measured",
-        "The colour chart could not be measured ({message}): colours are not chart-corrected.",
+        "Colour: {message}. Colours are not chart-corrected.",
         "Retake with the chart fully visible, evenly lit and without glare.",
     ),
     "color.calibration_failed": _f(
         "chart Delta-E after correction exceeds the limit",
-        "The colour correction from the chart is not accurate enough ({message}): absolute "
-        "colour values are not reliable.",
+        "Colour: {message}. The chart correction is not accurate enough; absolute colour "
+        "values are not reliable.",
         "Check the chart's reference values and the light (one light source, no colour "
         "cast from nearby surfaces), then retake.",
     ),
     "color.white_reference_failed": _f(
         "white reference shows a cast, bad exposure or uneven light",
-        "The white reference is not neutral, well exposed or evenly lit ({message}): colours "
-        "judged against it can be off.",
+        "Colour: {message}. Colours judged against the white reference can be off.",
         "Light the white reference evenly, keep it out of shadow and glare, and retake.",
     ),
     "color.white_balance_unreliable": _f(
         "chart-free white balance was not applied or is flagged: the scene does not fit the "
         "estimation method, or the neutral reference is clipped or not uniform",
-        "The chart-free white balance is not reliable here ({message}).",
+        "Colour: {message}. The chart-free white balance is not reliable here.",
         "Put a neutral surface (white or grey paper) in the photo and pass it as "
         "WhiteBalanceSettings.reference_region.",
     ),
     "color.cast_estimated": _f(
         "chart-free estimate of a colour cast in the light (relative, not a colorimetric value)",
-        "The light seems to have a colour cast ({message}); this is a relative estimate, not "
-        "a calibrated colour value.",
+        "Colour: {message}. This is a relative estimate, not a calibrated colour value.",
         None,
     ),
     "input.warning": _f(
         "something was changed or assumed while loading the image",
-        "Loading the image changed or assumed something ({message}).",
+        "Loading: {message}.",
         None,
     ),
     "input.identifying_metadata": _f(
         "the file carries metadata that can identify a person, place or device (e.g. GPS); "
         "only the kinds are reported, never the values",
-        "The file carries identifying metadata ({message}); only the kinds were read, never "
-        "the values.",
+        "Privacy: {message}.",
         _STRIP,
     ),
     "visual_context.advice.not_measured": _a(

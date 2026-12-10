@@ -201,7 +201,7 @@ def test_visual_context_guidance_follows_the_findings() -> None:
     codes = [f.code for f in ctx.findings]
     assert "quality.blur" in codes
     assert block.summary.startswith("Verdict fail: 1 error")
-    assert any(c.startswith("The image is blurred (") for c in block.caveats)
+    assert any(c.startswith("Image quality: blurred (score ") for c in block.caveats)
     assert g.next_step_text("quality.blur") in block.next_steps
     assert len(block.caveats) == len({f.message for f in ctx.findings})
 

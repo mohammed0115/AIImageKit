@@ -102,7 +102,7 @@ class VisualContext:
                 warnings=count[Severity.WARNING],
                 infos=count[Severity.INFO],
             ),
-            (caveat_text(f.code, message=f.message) for f in self.findings),
+            (caveat_text(f.code, message=f.message.rstrip(".")) for f in self.findings),
             steps,
         )
 
