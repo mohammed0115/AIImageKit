@@ -57,6 +57,19 @@ jobs:
       - run: python -m pytest
       - run: python -m mypy
 
+  interop:
+    # The records contract read by tabular tools (D-062): pandas, scikit-learn and pyarrow
+    # are test-only here, never dependencies of the library.
+    name: records interop (pandas, scikit-learn, pyarrow)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]" pandas scikit-learn pyarrow
+      - run: python -m pytest tests/test_dataset_records.py tests/test_features.py -rs
+
   package:
     name: build, install and smoke
     runs-on: ubuntu-latest
