@@ -499,7 +499,9 @@ class ImageRecords:
                 {
                     "name": name,
                     "dims": len(cols),
-                    "description": cols[0].description,
+                    "description": cols[0].description
+                    if name != QUALITY_FAMILY
+                    else "quality numbers of the QA (blur, exposure, glare, noise) as features",
                     "normalisation": cols[0].normalisation
                     if name != QUALITY_FAMILY
                     else "as the QA columns (see each column)",

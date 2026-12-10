@@ -228,6 +228,9 @@ def test_quality_numbers_as_features(tmp_path: Path) -> None:
         "blur_score"
     ] == ("qa")
     assert rec.column("feat.quality.blur_score") == rec.column("blur_score")
+    family = next(f for f in rec.sidecar()["feature_families"] if f["name"] == "quality")
+    assert family["dims"] == 4
+    assert "quality numbers" in family["description"]
     matrix = rec.feature_matrix()
     empty = sum(v is None for c in quality for v in rec.column(c.name))
     assert int(np.isnan(matrix).sum()) == empty
