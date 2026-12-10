@@ -19,7 +19,8 @@ ALLOWED: dict[str, set[str]] = {
     "context": {"core"},
     "color": {"core", "geometry"},
     "enhance": {"core", "quality", "color"},
-    "dataset": {"core", "io", "quality", "_version"},  # _version: a constant, imports nothing
+    "features": {"core", "color"},
+    "dataset": {"core", "io", "quality", "features", "_version"},  # _version: a constant
 }
 
 
