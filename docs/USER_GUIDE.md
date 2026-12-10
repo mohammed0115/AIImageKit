@@ -21,6 +21,8 @@ Contents
    - [4.8 Index a folder of images (dataset)](#48-index-a-folder-of-images-dataset)
    - [4.9 Check a dataset: decoding, near-duplicates, leakage, balance](#49-check-a-dataset-decoding-near-duplicates-leakage-balance)
    - [4.10 Image features as a table (records)](#410-image-features-as-a-table-records)
+   - [4.11 Guidance: summary, caveats, next steps](#411-guidance-summary-caveats-next-steps)
+   - [4.12 Capabilities for agents and tools](#412-capabilities-for-agents-and-tools)
 5. [Deciding accept or retake](#5-deciding-accept-or-retake)
 6. [Errors](#6-errors)
 7. [Accuracy and limits in plain words](#7-accuracy-and-limits-in-plain-words)
@@ -113,7 +115,7 @@ Check the install:
 ```python
 import aiimagekit as aik
 
-print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.5.0
+print(aik.__version__, aik.SCHEMA_VERSION)  # 0.1.0a1 1.6.0
 ```
 
 ## 3. Quick start
@@ -776,7 +778,8 @@ above 3 or the maximum above 6 (`CalibrationThresholds`). Low-level functions:
 ### 4.5 The VisualContext and its JSON schema
 
 `ctx.to_dict()` is the stable contract (schema id `aiimagekit.visual_context`, version
-`1.5.0`); within major version 1, changes are additive. `ctx.to_json()` gives deterministic
+`1.6.0`; 1.6 added the `guidance` block, see [4.11](#411-guidance-summary-caveats-next-steps));
+within major version 1, changes are additive. `ctx.to_json()` gives deterministic
 JSON (sorted keys).
 
 ```python
@@ -1024,7 +1027,7 @@ assert DatasetIndex.from_jsonl("shapes_index.jsonl") == index
 The summary says what was found, why that layout was chosen, and what to look at:
 
 ```text
-Dataset index (aiimagekit.dataset_index 1.0.0)
+Dataset index (aiimagekit.dataset_index 1.1.0)
 Layout: split_class_folders
   why: every top-level folder holding images is a split name ('train', 'val'): splits from folders
   why: 2 folder name(s) below the split folders hold images: labels from folder names
@@ -1184,7 +1187,7 @@ assert DatasetQA.from_jsonl("shapes_qa.jsonl") == qa
 The summary lists what was found and what to do (shortened):
 
 ```text
-Dataset QA (aiimagekit.dataset_qa 1.0.0)
+Dataset QA (aiimagekit.dataset_qa 1.1.0)
 Index: 21 file(s), 0 not usable in the index; 20 distinct image(s) checked, 19 decoded.
 Not decoded: decode_failed 1
 Duplicates: 1 image(s) in more than one file; 1 near-duplicate cluster(s) (Hamming <= 8 of 64 bits, multi_index_9_blocks, 18 comparisons); 18 group(s), 1 with more than one image.
@@ -1332,7 +1335,7 @@ assert read_records("stripes_records") == records
 The summary:
 
 ```text
-Image records (aiimagekit.records 1.0.0)
+Image records (aiimagekit.records 1.1.0)
 Rows: 32 usable image(s); excluded: none
 Columns: id 1, path 1, target 1, group 1, split 1, feature 188, qa 14, meta 6
 Features: 188 (color 24, texture 10, edges 10, hog 144)
@@ -1350,7 +1353,7 @@ Next steps:
 ```json
 {
   "schema": "aiimagekit.records",
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "producer": {"name": "aiimagekit", "version": "0.1.0a1"},
   "index_fingerprint": "...",
   "rows": 32,
@@ -1370,7 +1373,9 @@ Next steps:
                "include_quality_as_features": false},
   "excluded": {},
   "caveats": [],
-  "next_steps": ["..."]
+  "next_steps": ["..."],
+  "guidance": {"summary": "32 row(s), 188 feature column(s), 32 group(s), ...",
+               "caveats": [], "next_steps": ["..."]}
 }
 ```
 
@@ -1431,6 +1436,166 @@ on top of the 7-8 ms decode (colour 16 ms, edges 6, texture 4, HOG 2) and about 
 colour, texture and edge direction, not what an object is. Learned embeddings from a
 pre-trained network are usually far more accurate on real photos; they need a model
 download and are a separate optional extra, not in this version (limitations L21).
+
+### 4.11 Guidance: summary, caveats, next steps
+
+Every result you get back as a whole carries the same plain-language block,
+`Guidance(summary, caveats, next_steps)`: `VisualContext`, `DatasetIndex`, `DatasetQA` and
+`ImageRecords` each have a `guidance()` method, and their JSON (`to_dict()`, the JSONL
+header, the records `schema.json`) holds it under the key `guidance`. The shape is the
+same as the guidance block of the sister tabular library, so a program or an agent can
+read both the same way.
+
+```python
+import aiimagekit as aik
+
+ctx = aik.analyze("blurred.jpg")
+g = ctx.guidance()
+print(g.summary)
+for text in g.caveats:
+    print("caveat:", text)
+for text in g.next_steps:
+    print("next:", text)
+print(sorted(ctx.to_dict()["guidance"]))
+# Verdict fail: 1 error, 0 warning and 0 info finding(s).
+# caveat: Image quality: blurred (score 0.930 > 0.5). Edges, fine detail and any size or colour measured on them are unreliable.
+# next: Retake the photo with the camera steady and in focus; if only part of the image matters, measure blur there (AnalysisConfig.blur_region).
+# ['caveats', 'next_steps', 'summary']
+```
+
+For a dataset, the block repeats `caveats()` (their messages) and `next_steps()`:
+
+```python
+from aiimagekit.dataset import check_dataset, index_dataset
+
+index = index_dataset("shapes")
+qa = check_dataset(index, "shapes", quality=False)
+print(index.guidance().summary)
+print(qa.guidance().summary)
+print(qa.to_dict()["guidance"]["next_steps"][0])
+# 13 image file(s) indexed (split_class_folders layout), 12 usable, 2 label(s), 2 caveat(s).
+# 12 distinct image(s) checked, 12 decoded; 0 leak group(s), 0 label conflict(s), 0 near-duplicate cluster(s); 1 caveat(s).
+# Use group_id as the group column when splitting or cross-validating, so identical and near-identical images never straddle folds.
+```
+
+**Where the words come from.** One table, `aiimagekit.guidance.WORDING`, keyed by the
+stable codes the library emits: the finding codes of a single image (`quality.*`,
+`geometry.*`, `color.*`, `input.*`), the dataset caveat codes (`dataset.*`, `qa.*`,
+`records.*`), a few advice entries (`<family>.advice.*`) and one summary per result. Each
+entry has a fixed `meaning`, a caveat template and, where an action helps, a next step.
+`FINDING_CODES` and the caveats are read from it, so a wording change is made once; a test
+fails when an emitted code has no entry.
+
+```python
+from aiimagekit.guidance import caveat_text, codes_of_kind, meaning, next_step_text
+
+print(len(codes_of_kind("finding")), len(codes_of_kind("caveat")))
+print(meaning("qa.split_leakage"))
+print(next_step_text("quality.glare"))
+print(caveat_text("records.few_groups", count=3))
+# 18 47
+# identical or near-identical images sit in more than one split
+# Change the angle of the camera or the light (or use diffuse light) and retake; if only part of the image matters, limit the check to it (AnalysisConfig.glare_region).
+# Only 3 group(s): grouped cross-validation needs at least as many groups as folds.
+```
+
+**How to read it.** An empty `caveats` list means none of the known risky cases was
+detected, not that the result is sound for every use. Next steps are suggestions in order
+of importance; the measurements and verdicts stay the evidence. The `caveats` and
+`next_steps` keys that the dataset JSON already had are unchanged; `guidance` is optional
+in every JSON Schema, so results written by earlier versions still validate.
+
+### 4.12 Capabilities for agents and tools
+
+`aiimagekit.capabilities` describes every public operation in a machine-readable form, so
+an agent (or any tool runner) can discover what the library does, which arguments each
+operation takes, what comes back, and which calls need a person's approval. Nothing runs
+until you call it.
+
+```python
+from aiimagekit import capabilities as caps
+
+for c in caps.list_capabilities():
+    print(c.id, "(gated)" if c.gated else "")
+
+entry = caps.get_capability("image.dataset.index").to_dict()
+print(entry["outputs"], entry["side_effects"], entry["gated"])
+print(entry["limits"]["IndexLimits"]["max_files"])
+
+tools = caps.export_tools("input_schema")  # also "json_schema", "function_parameters"
+print(tools[0]["name"], sorted(tools[0]["input_schema"]["properties"]))
+print(caps.validate_arguments("image.analyze", {"source": "scene.jpg", "zoom": 2}))
+
+ctx = caps.call("image.analyze", {"source": "dark.jpg"})
+print(caps.result_to_json(ctx)["guidance"]["summary"])
+
+try:
+    caps.call("image.dataset.index", {"root": "shapes"})
+except caps.ApprovalRequiredError as exc:
+    print(exc.code)
+
+# After a person approved reading the folder:
+results = {}
+results["index"] = caps.call("image.dataset.index", {"root": "shapes"}, approve=True)
+results["qa"] = caps.call(
+    "image.dataset.check",
+    {"index": {"$step": "index"}, "root": "shapes", "quality": False},
+    results=results,
+    approve=True,
+)
+print(caps.result_to_json(results["qa"])["schema_version"])
+# image.analyze
+# image.clean_copy (gated)
+# image.dataset.check (gated)
+# image.dataset.index (gated)
+# image.dataset.records.build (gated)
+# image.dataset.records.read
+# image.dataset.records.write (gated)
+# image.evaluate
+# image.evaluate_folder (gated)
+# image.features
+# image.load
+# image.quality
+# {'type': 'DatasetIndex', 'schema': 'aiimagekit.dataset_index', 'schema_version': '1.1.0', 'pointer': None} ['reads_folder'] True
+# 200000
+# image__analyze ['source']
+# ["arguments: unknown key 'zoom'"]
+# Verdict fail: 1 error, 0 warning and 0 info finding(s).
+# capability.approval_required
+# 1.1.0
+```
+
+**What an entry holds** (`Capability.to_dict()`, schema `aiimagekit.capability/1`, JSON
+Schema [`docs/capability.schema.json`](capability.schema.json)): `id`, `engine`,
+`function`, `summary` (the docstring's first paragraph), `inputs` (JSON Schema of the
+arguments object, with types, enums, defaults and descriptions read from the code; limit
+and threshold objects are nested objects with their defaults), `parameters` (how each
+argument is supplied: a value, an image path, a folder, a file read or written, or an
+earlier result `{"$step": "<name>"}`), `hidden_parameters` (left at their defaults, with
+the reason; for example the `AnalysisConfig` of `analyze`, which holds regions and
+layouts: use the Python API for it), `outputs` (Python type, schema id and version, or the
+part of a schema it matches), `limits` (limit classes with their defaults), `codes`
+(finding, caveat or problem code families), `errors` (error codes), `side_effects`
+(`reads_file`, `reads_folder`, `writes_files`), `gated` and `gate_reason`, `privacy`,
+`preconditions`, `example`, `extra` / `param_extras` (optional packages: only
+`parquet=True` of `image.dataset.records.write` needs `pyarrow`) and `available`.
+
+**The gate rule.** A capability is gated when it reads a whole folder (which may hold
+private photos) or writes files: `image.dataset.index`, `image.dataset.check`,
+`image.dataset.records.build` (it decodes the folder again), `image.dataset.records.write`,
+`image.evaluate_folder` and `image.clean_copy`. `call` raises `ApprovalRequiredError`
+(code `capability.approval_required`) unless `approve=True`; set it only after a person
+said yes. Single-image capabilities read one file and are not gated. Metadata is reported
+as kinds and flags (`input.identifying_metadata`, GPS present or not), never as values.
+
+**Availability.** `caps.available()` lists what can run here now, asking
+`importlib.util.find_spec` (nothing optional is imported); `caps.installed_extras()` says
+whether the optional `parquet` group (`pyarrow`) is present. From a source checkout,
+`python tools/capabilities.py` prints the whole registry as JSON and
+`python tools/capabilities.py --tools input_schema` the tool definitions.
+
+What it does not do: plan, schedule or decide anything. It describes, checks arguments
+and calls one operation at a time; chaining is the caller's `results` mapping.
 
 ## 5. Deciding accept or retake
 
