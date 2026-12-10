@@ -17,6 +17,7 @@ from typing import Any
 
 from .._version import __version__
 from ..core.exceptions import InvalidParameterError
+from ._csv import escape_text
 
 SCHEMA_ID = "aiimagekit.dataset_index"
 SCHEMA_VERSION = "1.0.0"
@@ -529,12 +530,19 @@ class DatasetIndex:
         """Records only, one row each, columns ``RECORD_FIELDS`` (``None`` -> empty cell).
 
         A flat export for spreadsheets and data-frame tools; layout, settings and problems
-        are not in it (use ``to_jsonl`` for a lossless file)."""
+        are not in it (use ``to_jsonl`` for a lossless file). Text cells that start like a
+        spreadsheet formula (``=``, ``+``, ``-``, ``@``, tab, carriage return) or with an
+        apostrophe get a leading apostrophe (D-063); numbers are written as they are."""
         with open(path, "w", encoding="utf-8", newline="") as fh:
             writer = csv.writer(fh, lineterminator="\n")
             writer.writerow(RECORD_FIELDS)
             for r in self.records:
-                writer.writerow(["" if v is None else v for v in r.to_dict().values()])
+                writer.writerow(
+                    [
+                        "" if v is None else escape_text(v) if isinstance(v, str) else v
+                        for v in r.to_dict().values()
+                    ]
+                )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DatasetIndex:

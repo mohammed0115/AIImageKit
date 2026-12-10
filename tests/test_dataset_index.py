@@ -628,3 +628,28 @@ def test_import_aiimagekit_does_not_load_the_dataset_package() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=ROOT
     )
     assert out.stdout.strip() == "False"
+
+
+def test_csv_export_escapes_formula_like_text(tmp_path: Path) -> None:
+    root = tmp_path / "data"
+    names = ["=SUM(A1).png", "+1.png", "-x.png", "@a.png", "'q.png", "ok.png"]
+    for name in names:
+        img(root / "=label" / name)
+    idx = index_dataset(root)
+    out = tmp_path / "index.csv"
+    idx.to_csv(out)
+    with out.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    rel = {r["relpath"] for r in rows}
+    assert rel == {"'=label/" + n for n in names}  # the folder makes every path start with =
+    assert {r["label"] for r in rows} == {"'=label"}
+    assert all(r["bytes"].isdigit() for r in rows)  # numbers are not escaped
+    flat = tmp_path / "flat"
+    for name in names:
+        img(flat / name)
+    idx = index_dataset(flat)
+    idx.to_csv(out)
+    with out.open(encoding="utf-8", newline="") as fh:
+        rel = {r["relpath"] for r in csv.DictReader(fh)}
+    assert rel == {"'=SUM(A1).png", "'+1.png", "'-x.png", "'@a.png", "''q.png", "ok.png"}
+    assert {r.relpath for r in idx.records} == set(names)  # the index itself is unchanged
