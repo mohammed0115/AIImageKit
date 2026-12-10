@@ -41,12 +41,24 @@ class ImageResult:
     def ok(self) -> bool:
         return self.error is None and all(c[3] for c in self.checks)
 
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-safe mapping: the context dict (or ``None``), the error and the checks."""
+        return {
+            "name": self.name,
+            "context": self.context,
+            "error": self.error,
+            "checks": [list(c) for c in self.checks],
+            "ok": self.ok,
+        }
+
 
 def list_images(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES)
 
 
 def evaluate_image(path: Path, config: AnalysisConfig | None = None) -> ImageResult:
+    """Analyse one image and compare the result with the values in its optional
+    ``<name>.expect.json`` sidecar; a library error becomes ``error`` instead of raising."""
     expect_file = path.with_suffix(".expect.json")
     expect: dict[str, Any] = (
         json.loads(expect_file.read_text("utf-8")) if expect_file.exists() else {}
@@ -68,6 +80,8 @@ def evaluate_image(path: Path, config: AnalysisConfig | None = None) -> ImageRes
 def evaluate_folder(
     folder: Path, out: Path | None = None, config: AnalysisConfig | None = None
 ) -> list[ImageResult]:
+    """Evaluate every image of ``folder`` (not recursive); with ``out``, write one JSON
+    result per image and ``summary.json`` there."""
     results = [evaluate_image(p, config) for p in list_images(folder)]
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)

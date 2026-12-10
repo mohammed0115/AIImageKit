@@ -22,6 +22,18 @@ ALLOWED: dict[str, set[str]] = {
     "enhance": {"core", "quality", "color"},
     "features": {"core", "color"},
     "dataset": {"core", "io", "quality", "features", "_version", "guidance"},
+    # The registry describes every operation, so it sits on top (like the facade).
+    "capabilities": {
+        "core",
+        "io",
+        "quality",
+        "features",
+        "dataset",
+        "context",
+        "analyze",
+        "evaluate",
+        "_version",
+    },
 }
 
 

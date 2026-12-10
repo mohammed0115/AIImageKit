@@ -491,6 +491,11 @@ class ImageRecords:
             "guidance": self.guidance().to_dict(),
         }
 
+    def to_dict(self) -> dict[str, Any]:
+        """The description of the table (the ``schema.json`` content, without Parquet): the
+        rows themselves are in ``to_rows()`` and the written files."""
+        return self.sidecar()
+
     def write(self, folder: str | os.PathLike[str], *, parquet: bool = False) -> None:
         """Write ``records.csv`` and ``schema.json`` (and ``records.parquet`` with
         ``parquet=True``, which needs the optional ``pyarrow`` package) into ``folder``

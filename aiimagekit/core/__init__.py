@@ -3,6 +3,7 @@
 from .exceptions import (
     ERROR_CODES,
     AIImageKitError,
+    ApprovalRequiredError,
     DetectionError,
     ImageLoadError,
     ImageTooLargeError,
@@ -32,6 +33,7 @@ __all__ = [
     "ERROR_CODES",
     "UNSUPPORTED_FORMATS",
     "AIImageKitError",
+    "ApprovalRequiredError",
     "BGRImage",
     "DetectionError",
     "GrayImage",

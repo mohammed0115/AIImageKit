@@ -79,6 +79,13 @@ class DetectionError(AIImageKitError):
     code: ClassVar[str] = "detection.failed"
 
 
+class ApprovalRequiredError(AIImageKitError):
+    """A gated capability was called without a person's approval (``aiimagekit.capabilities``):
+    it reads a whole folder of images or writes files."""
+
+    code: ClassVar[str] = "capability.approval_required"
+
+
 #: code -> exception class, for every error the library defines.
 ERROR_CODES: dict[str, type[AIImageKitError]] = {
     cls.code: cls
@@ -91,5 +98,6 @@ ERROR_CODES: dict[str, type[AIImageKitError]] = {
         InvalidImageError,
         InvalidParameterError,
         DetectionError,
+        ApprovalRequiredError,
     )
 }
